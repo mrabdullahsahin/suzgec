@@ -8,6 +8,7 @@ pub mod feed;
 pub mod model;
 pub mod net;
 pub mod opml;
+pub mod plugin;
 pub mod query;
 pub mod readable;
 pub mod sanitize;
