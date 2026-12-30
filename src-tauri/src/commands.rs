@@ -66,8 +66,14 @@ pub fn boot(app: AppHandle, st: S) -> Boot {
     }
 }
 
-#[tauri::command]
-pub fn ready(app: AppHandle) {
+/// Arayüz ilk kez boyandığında çağırır.
+#[tauri::command(async)]
+pub fn ready(app: AppHandle, st: S) {
+    if std::env::var_os("SUZGEC_SMOKE").is_some() {
+        // Derleme denetimi (scripts/smoke.mjs): arayüz, komut köprüsü ve veritabanı çalışıyorsa kapan.
+        let ok = Settings::load(&st.engine.db().read()).and_then(|s| s.save(&st.engine.db().write())).is_ok();
+        std::process::exit(i32::from(!ok));
+    }
     tray::show(&app);
 }
 

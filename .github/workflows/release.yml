@@ -1,0 +1,124 @@
+# main'e her itmede çalışır. Cargo.toml'daki sürüm henüz yayınlanmadıysa derler ve yayınlar;
+# yayınlandıysa hiçbir şey yapmaz. Etiketi elle atmak gerekmez.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      release: ${{ steps.v.outputs.release }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/version.mjs check
+          V=$(node scripts/version.mjs)
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "v$V" --json isDraft --jq '.isDraft' 2>/dev/null | grep -qx false; then
+            echo "v$V zaten yayında, yapılacak iş yok" >> "$GITHUB_STEP_SUMMARY"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            node scripts/version.mjs notes "$V" > /dev/null
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: [plan, test]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, target: universal-apple-darwin, bundles: "app,dmg" }
+          - { os: windows-2025, target: x86_64-pc-windows-msvc, bundles: "nsis,msi" }
+          - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu, bundles: "deb,appimage" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - if: runner.os == 'Linux'
+        run: scripts/linux-deps.sh
+      - if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: "release-${{ matrix.target }}" }
+      - run: npm ci
+
+      # İmza sırları isteğe bağlıdır. Boş değişken "sertifika var" sanıldığı için yalnızca dolu olanlar aktarılır.
+      - name: İmza ayarları
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          UPDATER_PUBKEY: ${{ vars.UPDATER_PUBKEY }}
+        run: node scripts/signing-env.mjs
+
+      - name: Derle
+        shell: bash
+        run: npx tauri build --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} $TAURI_EXTRA_ARGS
+
+      - name: Açılış denetimi
+        shell: bash
+        run: |
+          BIN="target/${{ matrix.target }}/release/suzgec"
+          if [ "$RUNNER_OS" = Linux ]; then scripts/headless.sh node scripts/smoke.mjs "$BIN"; else node scripts/smoke.mjs "$BIN"; fi
+
+      - run: node scripts/collect.mjs "target/${{ matrix.target }}/release/bundle" out
+      - uses: actions/upload-artifact@v7
+        with: { name: "paket-${{ matrix.os }}", path: out, if-no-files-found: error }
+
+  publish:
+    needs: [plan, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: out, merge-multiple: true }
+      - name: Yayınla
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ needs.plan.outputs.version }}
+        run: |
+          node scripts/finish.mjs out "$V" "$GITHUB_REPOSITORY"
+          node scripts/version.mjs notes "$V" > notes.md
+          # Önce taslak: dosyaların hepsi yüklenmeden sürüm görünmesin. Yarım kalmış taslak varsa silinir.
+          gh release delete "v$V" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "v$V" out/* --draft --target "$GITHUB_SHA" --title "Süzgeç $V" --notes-file notes.md
+          gh release edit "v$V" --draft=false --latest
+
+  site:
+    needs: publish
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

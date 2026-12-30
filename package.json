@@ -10,6 +10,7 @@
     "build:ui": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "test": "vitest run",
+    "test:scripts": "node --test scripts/*.test.mjs site/*.test.mjs",
     "test:e2e": "node --test --test-concurrency=1 --test-reporter=spec e2e/app.test.mjs",
     "tauri": "tauri"
   },

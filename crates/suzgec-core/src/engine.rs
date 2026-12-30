@@ -139,9 +139,11 @@ impl Engine {
             if !matches!(e, Error::NotFound) {
                 log::info!("feed {id}: {e}");
                 let detail = serde_json::to_string(e).unwrap_or_default();
+                // Okuma kilidi yazma kilidinden önce alınıp bırakılır; iç içe kilit yok.
+                let wait = backoff(&db.read(), id, e);
                 db.write().execute(
                     "UPDATE feeds SET error_count = error_count + 1, last_error = ?2, last_fetch_at = ?3, next_fetch_at = ?3 + ?4 WHERE id = ?1",
-                    params![id, detail, now(), backoff(&db.read(), id, e)],
+                    params![id, detail, now(), wait],
                 )?;
             }
         }
