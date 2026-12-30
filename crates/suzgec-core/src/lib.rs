@@ -15,6 +15,7 @@ pub mod query;
 pub mod readable;
 pub mod sanitize;
 pub mod scrape;
+pub mod server;
 pub mod settings;
 pub mod stats;
 pub mod store;
