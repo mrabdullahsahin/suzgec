@@ -31,7 +31,7 @@
   --on-accent: #0b1020;
   --drop: #ff7a5f;
   --bad: #ff9a90;
-  --mark: #5c4f12;
+  --mark: #4a3f0c;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px rgb(0 0 0 / 0.5);
   color-scheme: dark;
 }
@@ -171,7 +171,7 @@ textarea {
   width: 100%;
   min-height: 32px;
   padding: 5px 10px;
-  border: 1px solid color-mix(in srgb, var(--ink-2) 45%, var(--line));
+  border: 1px solid color-mix(in srgb, var(--ink-2) 68%, var(--line));
   border-radius: 7px;
   background-color: var(--raise);
   color: var(--ink);
@@ -295,5 +295,6 @@ kbd {
   ::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }

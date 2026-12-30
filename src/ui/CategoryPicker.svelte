@@ -21,5 +21,5 @@
   </select>
 </label>
 {#if creating}
-  <label class="field"><span>{t("newCategoryName")}</span><input bind:value={name} maxlength="100" /></label>
+  <label class="field"><span>{t("newCategoryName")}</span><input bind:value={name} required maxlength="100" /></label>
 {/if}

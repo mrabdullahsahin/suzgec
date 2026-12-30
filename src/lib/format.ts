@@ -33,5 +33,7 @@ export function bytes(n: number, lang: string): string {
 /** Görselleri kapatır: adres kaybolmaz, tıklanınca yüklenir. */
 export function deferImages(html: string, label: string): string {
   const safe = label.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-  return html.replace(/<img src="([^"]*)"/g, `<img data-deferred="$1" tabindex="0" role="button" title="${safe}"`);
+  // Video ve ses de sunucuya "açıldı" demesin: oynatılana dek hiçbir şey istenmez.
+  const media = html.replace(/<(video|audio)\b([^>]*)>/g, (_, tag: string, attrs: string) => `<${tag} preload="none"${attrs.replace(/\sposter="[^"]*"/, "")}>`);
+  return media.replace(/<img src="([^"]*)"/g, `<img data-deferred="$1" tabindex="0" role="button" title="${safe}"`);
 }

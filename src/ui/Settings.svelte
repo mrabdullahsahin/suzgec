@@ -43,9 +43,19 @@
     app.saveSettings({ keys: { ...s.keys, [a]: k } });
   }
 
-  /** Onay penceresi ayarları kapatır; iş bitince aynı sekmeye dönülür. */
-  const ask = (text: string, action: string, back: Tab, run: () => Promise<unknown>) =>
-    (app.dialog = { type: "confirm", text, action, run: async () => { await run(); app.dialog = { type: "settings", tab: back }; } });
+  /** Onaylansa da vazgeçilse de aynı sekmeye dönülür. */
+  const ask = (text: string, action: string, back: Tab, run: () => Promise<unknown>) => (app.dialog = { type: "confirm", text, action, run, back: { type: "settings", tab: back } });
+
+  let shareError = $state("");
+  async function saveShare() {
+    const list = $state.snapshot(share).map((x) => ({ name: x.name.trim(), url: x.url.trim() }));
+    // Sessizce atmak yerine hangi satırın hatalı olduğunu söyle.
+    const bad = list.find((x) => !x.name || !/^(https?:\/\/|mailto:)\S+$/.test(x.url));
+    shareError = bad ? t("shareBad", { name: bad.name || bad.url }) : "";
+    if (bad) return;
+    await app.saveSettings({ share: list });
+    share = $state.snapshot(app.settings.share);
+  }
 
   async function work(fn: () => Promise<unknown>) {
     busy = true;
@@ -53,7 +63,7 @@
     busy = false;
   }
   const newProfile = (id: string, value: string) =>
-    (app.dialog = { type: "prompt", title: id ? t("rename") : t("profileNew"), label: t("name"), value, run: async (v) => { app.boot!.profiles = await api.saveProfile(id, v); app.dialog = { type: "settings", tab: "profiles" }; } });
+    (app.dialog = { type: "prompt", title: id ? t("rename") : t("profileNew"), label: t("name"), value, back: { type: "settings", tab: "profiles" }, run: async (v) => (app.boot!.profiles = await api.saveProfile(id, v)) });
 </script>
 
 <Dialog title={t("settings")} width={860} height="min(640px, calc(100vh - 64px))">
@@ -137,9 +147,10 @@
             <button class="btn danger" onclick={() => (share = share.filter((_, n) => n !== i))}>{t("delete")}</button>
           </div>
         {/each}
+        {#if shareError}<p class="error" role="alert">{shareError}</p>{/if}
         <div class="row">
           <button class="btn" onclick={() => (share = [...share, { name: "", url: "https://" }])}>{t("shareAdd")}</button>
-          <button class="btn primary" onclick={async () => { await app.saveSettings({ share: $state.snapshot(share) }); share = $state.snapshot(app.settings.share); }}>{t("save")}</button>
+          <button class="btn primary" onclick={saveShare}>{t("save")}</button>
         </div>
         <hr />
         <label class="check"><input type="checkbox" checked={s.feedServer} onchange={(e) => app.saveSettings({ feedServer: e.currentTarget.checked })} /><span>{t("server")}<br /><span class="hint">{t("serverHint")}</span></span></label>
@@ -152,7 +163,7 @@
           <div class="row line">
             <span class="grow legend clip">{p.name}</span>
             {#if p.id === app.boot!.activeProfile}<span class="hint">{t("profileActive")}</span>
-            {:else}<button class="btn" disabled={busy} onclick={() => work(async () => { await api.switchProfile(p.id); app.dialog = null; await app.reboot(); })}>{t("profileUse")}</button>{/if}
+            {:else}<button class="btn" disabled={busy} onclick={() => work(async () => { await app.stopPlaying(); await api.switchProfile(p.id); app.dialog = null; await app.reboot(); })}>{t("profileUse")}</button>{/if}
             <button class="btn" onclick={() => newProfile(p.id, p.name)}>{t("rename")}</button>
             {#if p.id !== app.boot!.activeProfile}<button class="btn danger" onclick={() => ask(t("deleteProfileAsk", { name: p.name }), t("delete"), "profiles", async () => (app.boot!.profiles = await api.deleteProfile(p.id)))}>{t("delete")}</button>{/if}
           </div>
@@ -176,7 +187,7 @@
         <div class="field"><span>{t("dataBackup")}</span><span class="hint">{t("dataBackupHint")}</span>
           <div class="row">
             <button class="btn" disabled={busy} onclick={() => work(async () => (await api.backup()) && app.toast(t("backedUp")))}>{t("backupNow")}</button>
-            <button class="btn" disabled={busy} onclick={() => ask(t("restoreAsk"), t("restore"), "data", async () => { if (await api.restore()) { await app.reboot(); app.toast(t("restored")); } })}>{t("restore")}</button>
+            <button class="btn" disabled={busy} onclick={() => ask(t("restoreAsk"), t("restore"), "data", async () => { await app.stopPlaying(); if (await api.restore()) { await app.reboot(); app.toast(t("restored")); } })}>{t("restore")}</button>
           </div></div>
       {:else}
         <p class="legend">Süzgeç. {t("version", { v: app.boot!.version })}</p>

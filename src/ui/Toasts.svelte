@@ -3,7 +3,6 @@
   import Icon from "./Icon.svelte";
 </script>
 
-<!-- Açık bir pencerenin (dialog) üstünde de görünsün diye popover. -->
 <div class="toasts" role="status" aria-live="polite" popover="manual" {@attach (n) => {
   if (app.toasts.length) {
     if (n.matches(":popover-open")) n.hidePopover();
@@ -59,6 +58,9 @@
     text-decoration: underline;
     text-underline-offset: 3px;
     white-space: nowrap;
+  }
+  .toast button:focus-visible {
+    outline-color: currentColor;
   }
   .toast .icon {
     color: inherit;

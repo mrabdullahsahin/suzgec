@@ -14,6 +14,8 @@
   let busy = $state(false);
   let error = $state("");
   let nothing = $state(false);
+  /** İkinci kaynakta hata olursa yeniden denemede ilki atlanır. */
+  const done = new Set<string>();
 
   async function find(e?: SubmitEvent) {
     e?.preventDefault();
@@ -40,7 +42,9 @@
     try {
       for (const c of found.filter((c) => chosen.includes(c.url))) {
         const title = c.note === "noShorts" ? `${c.title} (${t("noShorts")})` : c.title;
+        if (done.has(c.url)) continue;
         last = await api.addFeed({ url: c.url, title, siteUrl: c.siteUrl, categoryId, newCategory });
+        done.add(c.url);
         app.toast(t("added", { name: title }));
       }
       app.dialog = null;

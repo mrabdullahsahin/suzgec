@@ -11,6 +11,7 @@
   let video = $state<string | null>(null);
   let labelText = $state("");
   let labelInput = $state<HTMLInputElement>();
+  let labelButton = $state<HTMLButtonElement>();
 
   const e = $derived(app.entry);
   const raw = $derived(e ? (app.showFull && e.fullContent !== null ? e.fullContent : e.content) : "");
@@ -74,10 +75,10 @@
 <main aria-label={e?.title || t("pickEntry")}>
   {#if e}
     <div class="bar" role="toolbar" aria-label={t("more")}>
-      {#if back}<button class="icon" aria-label={t("back")} title={t("back")} onclick={() => (app.entry = null)}><Icon name="back" /></button>{/if}
+      {#if back}<button class="icon" aria-label={t("back")} title={t("back")} onclick={() => app.closeEntry()}><Icon name="back" /></button>{/if}
       <button class="icon" aria-pressed={!e.isRead} aria-label={e.isRead ? t("markUnread") : t("markRead")} title="{e.isRead ? t('markUnread') : t('markRead')} ({key('toggleRead')})" onclick={() => app.setRead([e.id], !e.isRead)}><Icon name="circle" fill={!e.isRead} /></button>
       <button class="icon" aria-pressed={e.isStarred} aria-label={e.isStarred ? t("unstar") : t("star")} title="{e.isStarred ? t('unstar') : t('star')} ({key('star')})" onclick={() => app.setStar(e.id, !e.isStarred)}><Icon name="star" fill={e.isStarred} /></button>
-      <button class="icon" aria-pressed={app.labelMenu} aria-label={t("labelEntry")} title="{t('labelEntry')} ({key('label')})" onclick={() => (app.labelMenu = !app.labelMenu)}><Icon name="tag" /></button>
+      <button bind:this={labelButton} class="icon" aria-pressed={app.labelMenu} aria-label={t("labelEntry")} title="{t('labelEntry')} ({key('label')})" onclick={() => (app.labelMenu = !app.labelMenu)}><Icon name="tag" /></button>
       <span class="grow"></span>
       {#if e.link}
         <button class={["icon", { busy: app.fullLoading }]} aria-pressed={app.showFull && e.fullContent !== null} aria-busy={app.fullLoading} aria-label={app.showFull && e.fullContent !== null ? t("showFeedText") : t("fullText")} title="{app.showFull && e.fullContent !== null ? t('showFeedText') : t('fullText')} ({key('fullText')})" onclick={() => app.toggleFull()}><Icon name="text" /></button>
@@ -98,7 +99,10 @@
           maxlength="60"
           onkeydown={(ev) => {
             if (ev.key === "Enter") addLabel();
-            if (ev.key === "Escape") app.labelMenu = false;
+            if (ev.key === "Escape") {
+              app.labelMenu = false;
+              labelButton?.focus();
+            }
           }}
         />
       </div>
@@ -106,7 +110,7 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div bind:this={box} class="scroll" tabindex="0" role="region" aria-label={e.title}>
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-      <article class={{ serif: app.settings.readerSerif }} style:--size="{app.settings.fontSize}px" style:--measure="{app.settings.readerWidth}ch" {onclick} onkeydown={(ev) => ev.key === "Enter" && (ev.target as Element).matches("img[data-deferred]") && (ev.target as HTMLElement).click()}>
+      <article dir="auto" class={{ serif: app.settings.readerSerif }} style:--size="{app.settings.fontSize}px" style:--measure="{app.settings.readerWidth}ch" {onclick} onkeydown={(ev) => ev.key === "Enter" && (ev.target as Element).matches("img[data-deferred]") && (ev.target as HTMLElement).click()}>
         <header>
           <h1>{#if e.link}<a href={e.link}>{e.title || t("untitled")}</a>{:else}{e.title || t("untitled")}{/if}</h1>
           <p class="by">
@@ -134,7 +138,7 @@
           </button>
         {:else if e.enclosure?.mime.startsWith("video/")}
           <!-- svelte-ignore a11y_media_has_caption -->
-          <video src={e.enclosure.url} controls preload="metadata"></video>
+          <video src={e.enclosure.url} controls preload={app.settings.loadImages ? "metadata" : "none"}></video>
         {/if}
         {#if app.fullLoading}<p class="hint" role="status">{t("fullTextLoading")}…</p>{/if}
         <!-- eslint-disable-next-line svelte/no-at-html-tags -->
@@ -239,7 +243,12 @@
     font-size: 13px;
     color: var(--ink-2);
   }
+  .by > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
   .by button {
+    text-align: start;
     color: var(--accent);
     font-weight: 600;
   }

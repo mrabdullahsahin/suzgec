@@ -145,7 +145,9 @@
   .menu button:hover,
   .menu button:focus-visible {
     background: var(--hover);
-    outline: none;
+  }
+  .menu button:focus-visible {
+    outline-offset: -2px;
   }
   .mark {
     display: grid;

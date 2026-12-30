@@ -1,4 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
+import { tick } from "svelte";
 import { api, type AppError, type Boot, type Entry, type Feed, type Filter, type Row, type Settings, type Sidebar, type View } from "./api";
 import { describeError, isLang, type Key, type Lang, type Params, translate } from "./i18n";
 
@@ -14,8 +15,8 @@ export type DialogState =
   | { type: "settings"; tab?: string }
   | { type: "stats" }
   | { type: "keys" }
-  | { type: "confirm"; text: string; action: string; run: () => Promise<void> }
-  | { type: "prompt"; title: string; label: string; value: string; run: (v: string) => Promise<void> };
+  | { type: "confirm"; text: string; action: string; run: () => Promise<unknown>; back?: DialogState }
+  | { type: "prompt"; title: string; label: string; value: string; run: (v: string) => Promise<unknown>; back?: DialogState };
 export interface Toast {
   id: number;
   text: string;
@@ -69,7 +70,15 @@ class State {
   dialog = $state<DialogState | null>(null);
   playing = $state<Entry | null>(null);
   labelMenu = $state(false);
+  /** Arama kutusunda düzenlenen kayıtlı arama. */
+  editing = $state<{ id: number; name: string } | null>(null);
+  /** Liste konumu burada durur; liste kaldırılıp geri gelse de yerini korur. */
+  listTop = 0;
+  /** Her artışta liste `listTop` konumuna gider. */
+  listEpoch = $state(0);
 
+  /** Ekrandaki satırları üreten süzgeç. Yazılmakta olan, belki hatalı sorgudan ayrıdır. */
+  #loaded: Filter = {};
   #seq = 0;
   #entrySeq = 0;
   #toast = 0;
@@ -127,7 +136,7 @@ class State {
     await this.reboot();
     await listen<{ added: number }>("changed", (e) => {
       this.refreshSide();
-      if (e.payload.added > 0) this.arrivals += e.payload.added;
+      if (e.payload.added > 0) this.#countArrivals();
     });
     await listen<{ done: number; total: number }>("progress", (e) => {
       this.progress = e.payload.done < e.payload.total ? e.payload : null;
@@ -142,14 +151,38 @@ class State {
 
   /** Profil değişince ya da yedek dönünce her şey baştan okunur. */
   async reboot() {
+    this.closeEntry();
     this.boot = await api.boot();
     this.settings = this.boot.settings;
     this.scope = { type: "all" };
     this.query = "";
-    this.entry = null;
-    this.playing = null;
+    this.editing = null;
     this.side = await api.sidebar();
     await this.load();
+  }
+
+  /** Çalan bölümün konumu, veritabanı değişmeden önce kaydedilir; kimlikler profile özeldir. */
+  async stopPlaying() {
+    this.playing = null;
+    await tick();
+  }
+
+  closeEntry() {
+    this.#entrySeq++;
+    this.entry = null;
+    this.index = -1;
+    this.labelMenu = false;
+  }
+
+  /** Yalnızca bu listeye girecek yeni haberleri sayar; başka kaynağınkiler için düğme çıkmaz. */
+  async #countArrivals() {
+    const seq = this.#seq;
+    try {
+      const p = await api.entries({ ...this.#loaded, cursor: null });
+      if (seq === this.#seq) this.arrivals = p.entries.filter((r) => r.id > this.maxId).length;
+    } catch {
+      /* sayaç için hata göstermeye değmez */
+    }
   }
 
   refreshSide() {
@@ -164,6 +197,12 @@ class State {
           (s.type === "category" && s.id !== 0 && !this.side.categories.some((c) => c.id === s.id)) ||
           (s.type === "label" && !this.side.labels.some((l) => l.id === s.id)) ||
           (s.type === "query" && !this.side.queries.some((q) => q.id === s.id));
+        const alive = new Set(this.side.feeds.map((f) => f.id));
+        if (this.rows.some((r) => !alive.has(r.feedId))) {
+          this.rows = this.rows.filter((r) => alive.has(r.feedId));
+          if (this.entry && !alive.has(this.entry.feedId)) this.closeEntry();
+          else this.index = this.entry ? this.rows.findIndex((r) => r.id === this.entry!.id) : -1;
+        }
         if (gone) this.go({ type: "all" });
         // İlk kaynak eklenirken liste boştu; kendiliğinden dolsun.
         else if (this.rows.length === 0 && !this.loading) this.load();
@@ -175,22 +214,29 @@ class State {
 
   // ------------------------------------------------------------- liste
 
-  async load() {
+  /** Başarılıysa true. Hatalı sorguda eski liste ekranda kalır. */
+  async load(): Promise<boolean> {
     const seq = ++this.#seq;
+    const filter = this.filter;
     this.loading = true;
     this.arrivals = 0;
     try {
-      const p = await api.entries(this.filter);
-      if (seq !== this.#seq) return;
+      const p = await api.entries(filter);
+      if (seq !== this.#seq) return false;
+      this.#loaded = filter;
+      this.listTop = 0;
+      this.listEpoch++;
       this.rows = p.entries;
       this.next = p.next;
       this.maxId = p.maxId;
       this.queryError = null;
       this.index = this.entry ? this.rows.findIndex((r) => r.id === this.entry!.id) : -1;
+      return true;
     } catch (e) {
-      if (seq !== this.#seq) return;
+      if (seq !== this.#seq) return false;
       if ((e as AppError)?.code === "query") this.queryError = this.describe(e);
       else this.fail(e);
+      return false;
     } finally {
       if (seq === this.#seq) this.loading = false;
     }
@@ -201,7 +247,7 @@ class State {
     const seq = this.#seq;
     this.loadingMore = true;
     try {
-      const p = await api.entries({ ...this.filter, cursor: this.next });
+      const p = await api.entries({ ...this.#loaded, cursor: this.next });
       if (seq !== this.#seq) return;
       const have = new Set(this.rows.map((r) => r.id));
       this.rows.push(...p.entries.filter((r) => !have.has(r.id)));
@@ -217,9 +263,18 @@ class State {
     this.scope = scope;
     this.query = "";
     this.queryError = null;
-    this.entry = null;
-    this.index = -1;
+    this.editing = null;
+    this.closeEntry();
     this.load();
+  }
+
+  /** Bulunulan listeyi sorgu olarak yazar; kayıtlı arama kapsamını kaybetmesin. */
+  get scopedQuery(): string {
+    const q = this.query.trim();
+    const s = this.scope;
+    const own = s.type === "query" ? (this.side.queries.find((x) => x.id === s.id)?.query ?? "") : "";
+    const pre = s.type === "feed" ? `f:${s.id}` : s.type === "category" && s.id ? `c:${s.id}` : s.type === "label" ? `L:${s.id}` : s.type === "starred" ? "is:starred" : own && `(${own})`;
+    return pre && q ? `${pre} (${q})` : pre || q;
   }
 
   setView(v: View) {
@@ -247,19 +302,23 @@ class State {
     const row = this.rows[i];
     if (!row) return;
     this.index = i;
+    await this.openEntry(row.id);
+    if (i > this.rows.length - 20) this.loadMore();
+  }
+
+  async openEntry(id: number) {
     this.labelMenu = false;
     const seq = ++this.#entrySeq;
     try {
-      const e = await api.open(row.id);
+      const e = await api.open(id);
       if (seq !== this.#entrySeq) return;
       this.entry = e;
       this.showFull = e.fullContent !== null;
       this.fullLoading = false;
-      if (this.settings.markReadOnOpen && !row.isRead) this.setRead([row.id], true);
+      if (this.settings.markReadOnOpen && !e.isRead) this.setRead([id], true);
     } catch (e) {
       this.fail(e);
     }
-    if (i > this.rows.length - 20) this.loadMore();
   }
 
   async step(d: 1 | -1) {
@@ -319,7 +378,7 @@ class State {
 
   async readAll() {
     await this.attempt(async () => {
-      const ids = await api.readAll(this.filter, this.maxId);
+      const ids = await api.readAll({ ...this.#loaded, cursor: null }, this.maxId);
       if (!ids.length) return this.toast(this.t("readAllNone"));
       this.#patch(ids, { isRead: true });
       this.refreshSide();
@@ -353,8 +412,8 @@ class State {
     await this.attempt(async () => {
       await api.refresh(ids);
       this.refreshSide();
-      // Kullanıcı kendisi istediği için yeni haberler doğrudan listeye girer.
-      if (!this.entry) await this.load();
+      // Listenin başındaysa yeni haberler doğrudan girer; aşağıdaysa yeri bozulmaz, düğme çıkar.
+      if (!this.entry && this.listTop < 40) await this.load();
     });
   }
 
@@ -367,6 +426,8 @@ class State {
     } catch (e) {
       this.settings = old;
       this.fail(e);
+      // Örneğin kapı doluysa Rust tarafı ayarı kapatmış olabilir; ekranda gerçek durum görünsün.
+      this.settings = await api.boot().then((b) => b.settings).catch(() => old);
     }
   }
 

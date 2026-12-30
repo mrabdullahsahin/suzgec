@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { api } from "./lib/api";
   import { eventKey, isTyping, keyMap, type Action } from "./lib/keys";
   import { app, t } from "./lib/state.svelte";
@@ -24,6 +24,12 @@
   let failed = $state("");
   let narrow = $state(false);
   let dark = $state(false);
+  let searching = $state(false);
+  let wide = $state(innerWidth);
+  $effect(() => {
+    void app.scope;
+    searching = false;
+  });
 
   onMount(() => {
     const n = matchMedia("(max-width: 860px)");
@@ -62,9 +68,11 @@
 
   // Dar pencerede ya da okuma düzeninde liste ile makale aynı yeri paylaşır.
   const single = $derived(narrow || app.layout === "focus");
-  const cards = $derived(app.layout === "cards" && app.scope.type === "all" && !app.query && !app.entry);
+  const cards = $derived(app.layout === "cards" && app.side.feeds.length > 0 && app.scope.type === "all" && !app.query && !app.entry && !searching);
   const showList = $derived(!cards && (!single || !app.entry));
   const showReader = $derived(!cards && (!single || !!app.entry));
+  // Kayıtlı genişlikler daha büyük bir pencereden kalmış olabilir; okuyucuya en az 340 piksel kalsın.
+  const listWidth = $derived(Math.max(240, Math.min(app.widths.list, wide - (app.sidebarOpen ? app.widths.side : 0) - 340)));
   const sidebar = $derived(app.sidebarOpen && !(narrow && app.entry));
 
   const act: Record<Action, () => void> = {
@@ -79,12 +87,17 @@
     copyLink: () => app.entry?.link && app.copy(app.entry.link),
     readAll: () => app.readAll(),
     refresh: () => app.refresh(),
-    search: () => list?.focusSearch(),
+    search: async () => {
+      searching = true; // kategori görünümünde arama kutusu yok; listeye geç
+      if (single && app.entry) app.closeEntry();
+      await tick();
+      list?.focusSearch();
+    },
     addFeed: () => (app.dialog = { type: "add" }),
     unreadOnly: () => app.setView(app.view === "unread" ? "all" : "unread"),
-    play: () => (app.playing ? player?.toggle() : app.entry?.enclosure && (app.playing = app.entry)),
+    play: () => (app.playing ? player?.toggle() : app.entry?.enclosure?.mime.startsWith("audio/") && (app.playing = app.entry)),
     layoutPanels: () => app.setLayout("panels"),
-    layoutCards: () => ((app.entry = null), app.setLayout("cards")),
+    layoutCards: () => ((searching = false), app.go({ type: "all" }), app.setLayout("cards")),
     layoutFocus: () => app.setLayout("focus"),
     settings: () => (app.dialog = { type: "settings" }),
     help: () => (app.dialog = { type: "keys" }),
@@ -95,7 +108,7 @@
     if (app.dialog || isTyping(e.target) || e.isComposing) return;
     if (e.key === "Escape") {
       if (app.labelMenu) app.labelMenu = false;
-      else if (single && app.entry) app.entry = null;
+      else if (single && app.entry) app.closeEntry();
       return;
     }
     if (e.key === " " && app.entry && !(e.target instanceof HTMLButtonElement)) {
@@ -113,7 +126,7 @@
   }
 </script>
 
-<svelte:window {onkeydown} oncontextmenu={(e) => !isTyping(e.target) && !getSelection()?.toString() && e.preventDefault()} />
+<svelte:window bind:innerWidth={wide} {onkeydown} oncontextmenu={(e) => !isTyping(e.target) && !getSelection()?.toString() && e.preventDefault()} />
 
 {#if failed}
   <main class="fatal">
@@ -131,10 +144,10 @@
       <Cards />
     {/if}
     {#if showList}
-      <EntryList bind:this={list} width={single ? null : app.widths.list} />
+      <EntryList bind:this={list} width={single ? null : listWidth} />
     {/if}
     {#if showList && showReader}
-      <Splitter value={app.widths.list} label={t("all")} onchange={(v) => app.setWidth("list", v)} />
+      <Splitter value={listWidth} label={t("all")} onchange={(v) => app.setWidth("list", v)} />
     {/if}
     {#if showReader}
       <Reader bind:this={reader} back={single} />
@@ -154,7 +167,7 @@
 {:else if app.dialog?.type === "confirm" || app.dialog?.type === "prompt"}
   {#key app.dialog}<Ask dialog={app.dialog} />{/key}
 {/if}
-<Toasts />
+{#if !app.dialog}<Toasts />{/if}
 
 <style>
   :global(#app) {
@@ -162,6 +175,7 @@
     flex-direction: column;
   }
   .shell {
+    overflow: clip;
     flex: 1;
     min-height: 0;
     display: flex;

@@ -44,7 +44,7 @@
     const out = (f: "rss" | "html") => app.attempt(async () => (await api.exportEntries(f, q.name, { query: q.query })) && app.toast(t("exported")));
     const s = app.settings;
     return [
-      { label: t("edit"), icon: "search", run: () => ((app.scope = { type: "all" }), (app.query = q.query), app.load()) },
+      { label: t("edit"), icon: "search", run: () => (app.go({ type: "all" }), (app.query = q.query), (app.editing = { id: q.id, name: q.name }), app.load()) },
       { label: t("rename"), icon: "text", run: () => (app.dialog = { type: "prompt", title: t("rename"), label: t("name"), value: q.name, run: async (v) => void (await api.saveSearch(q.id, v, q.query)) }) },
       null,
       { label: t("exportRss"), icon: "feed", run: () => out("rss") },
@@ -95,7 +95,7 @@
   >
     <button class="main" aria-current={active({ type: "feed", id: f.id }) ? "page" : undefined} onclick={() => app.go({ type: "feed", id: f.id })}>
       {#if f.icon}<img src={f.icon} alt="" width="16" height="16" />{:else}<Icon name="feed" size={16} />{/if}
-      <span class={["clip grow", { quiet: !f.unread }]}>{f.title}</span>
+      <span class={["clip grow", { quiet: !f.unread }]} dir="auto">{f.title}</span>
       {#if f.errorCount > 0}<span class="error" title="{t('lastError')}: {f.lastError ? app.describe(JSON.parse(f.lastError)) : ''}"><Icon name="warn" size={15} /><span class="sr">{t("lastError")}</span></span>{/if}
       {#if f.unread}<span class="count">{num(f.unread)}</span>{/if}
     </button>
@@ -112,6 +112,7 @@
       <circle cx="512" cy="812" r="42" fill="var(--drop)" />
     </svg>
     <span class="grow clip profile">{app.boot!.profiles.length > 1 ? app.boot!.profiles.find((p) => p.id === app.boot!.activeProfile)?.name : "Süzgeç"}</span>
+    <button class="icon" aria-label={t("toggleSidebar")} title={t("toggleSidebar")} onclick={() => app.toggleSidebar()}><Icon name="sidebar" /></button>
     <button class="icon" aria-label={t("addFeed")} title={t("addFeed")} onclick={() => (app.dialog = { type: "add" })}><Icon name="plus" /></button>
   </div>
 

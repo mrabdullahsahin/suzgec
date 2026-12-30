@@ -81,7 +81,7 @@
         <div class="row">
           <button class="btn" onclick={() => open(r)}>{t("edit")}</button>
           <button class="btn" onclick={() => app.attempt(async () => (app.toast(t("ruleRan", { n: await api.runRule(r.id) })), await app.load()))}>{t("ruleRun")}</button>
-          <button class="btn danger" onclick={() => app.attempt(async () => (await api.deleteRule(r.id), await load()))}>{t("delete")}</button>
+          <button class="btn danger" onclick={() => (app.dialog = { type: "confirm", text: t("deleteRuleAsk", { name: r.name }), action: t("delete"), run: () => api.deleteRule(r.id), back: { type: "settings", tab: "rules" } })}>{t("delete")}</button>
         </div>
       </div>
     </div>

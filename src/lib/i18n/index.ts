@@ -12,9 +12,13 @@ const dicts: Record<Lang, Record<Key, string>> = { tr, en, de };
 export function translate(lang: Lang, key: Key, params?: Params): string {
   const s = dicts[lang][key] ?? en[key] ?? key;
   if (!params) return s;
-  return s.replace(/\{(\w+)\}/g, (m, k: string) => {
+  // "{n|article|articles}": sayı ve ona uyan biçim. Türkçede çoğul eki gelmediği için gerekmez.
+  return s.replace(/\{(\w+)(?:\|([^|}]+)\|([^}]+))?\}/g, (m, k: string, one?: string, other?: string) => {
     const v = params[k];
-    return v === undefined ? m : typeof v === "number" ? v.toLocaleString(lang) : v;
+    if (v === undefined) return m;
+    if (typeof v !== "number") return v;
+    const word = one && (new Intl.PluralRules(lang).select(v) === "one" ? one : other);
+    return v.toLocaleString(lang) + (word ? ` ${word}` : "");
   });
 }
 

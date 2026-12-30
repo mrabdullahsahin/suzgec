@@ -171,6 +171,36 @@ describe("arama ve kurallar", () => {
     await d.until("3 kayıt", () => d.count(ROW).then((n) => n === 3));
   });
 
+  test("kayıtlı aramayı yerinde düzenler", async () => {
+    await d.run(() => [...document.querySelectorAll("nav .item")].find((x) => x.innerText.includes("Yazılım okumaları")).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+    await d.clickText("[role=menuitem]", "Düzenle");
+    await d.until("sorgu kutuda", () => d.run(() => document.querySelector("[role=searchbox]").value === "#yazılım"));
+    await search("#yazılım -küçük");
+    await d.until("2 sonuç", () => d.count(ROW).then((n) => n === 2));
+    await d.click("[aria-label='Kaydet: Yazılım okumaları']");
+    await d.waitText("section h1", "Yazılım okumaları");
+    const q = (await d.invoke("sidebar")).queries;
+    assert.deepEqual([q.length, q[0].query], [1, "#yazılım -küçük"]);
+  });
+
+  test("onay penceresi ayarlara geri döner", async () => {
+    await d.key(",");
+    await d.clickText("[role=tab]", "Profiller");
+    await d.clickText("#panel button", "Yeni profil");
+    await d.type("dialog input", "Geçici");
+    await d.clickText("dialog button", "Kaydet");
+    await d.waitText("#panel", "Geçici");
+    await d.clickText("#panel button", "Sil");
+    await d.waitText("dialog", "geri alınamaz");
+    await d.clickText("dialog button", "Vazgeç");
+    await d.waitText("#panel", "Geçici");
+    await d.clickText("#panel button", "Sil");
+    await d.clickText("dialog button", "Sil");
+    await d.until("silindi", async () => (await d.exists("#panel")) && !(await d.text("#panel")).includes("Geçici"));
+    await d.key("\uE00C");
+    await d.until("kapandı", async () => !(await d.exists("dialog")));
+  });
+
   test("kural yeni gelen haberi işler", async () => {
     await d.key(",");
     await d.clickText("[role=tab]", "Kurallar");
@@ -379,6 +409,22 @@ describe("kalıcılık", () => {
     await d.invoke("profile_switch", { id: "main" });
     await d.invoke("profile_delete", { id: is });
     assert.ok((await d.invoke("sidebar")).feeds.length >= 8);
+  });
+
+  test("dar okuma görünümünde geri dönünce liste yerini korur", async () => {
+    await d.run(() => location.reload());
+    await d.waitText("nav", "Büyük Kaynak");
+    await nav("Büyük Kaynak");
+    await d.waitText("section", "Kayıt 0");
+    await d.key("3");
+    await d.run(() => (document.querySelector("[role=listbox]").scrollTop = 4000));
+    await d.waitText("section", "Kayıt 46");
+    await d.run(() => [...document.querySelectorAll("[role=option]")].find((r) => r.innerText.includes("Kayıt 47")).click());
+    await d.waitText("article", "Kayıt 47");
+    await d.key("\uE00C");
+    await d.waitText("section", "Kayıt 46");
+    assert.equal(await d.run(() => document.querySelector("[role=listbox]").scrollTop), 4000);
+    await d.key("1");
   });
 
   test("kaynak silme onay ister", async () => {

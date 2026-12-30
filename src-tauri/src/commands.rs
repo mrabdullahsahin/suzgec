@@ -224,8 +224,17 @@ pub async fn feed_add(app: AppHandle, st: S<'_>, feed: AddFeed) -> Result<Id> {
 }
 
 #[tauri::command(async)]
-pub fn feed_edit(app: AppHandle, st: S, id: Id, feed: FeedEdit) -> Result<()> {
-    store::edit_feed(&st.engine.db().write(), id, &feed)?;
+pub fn feed_edit(app: AppHandle, st: S, id: Id, mut feed: FeedEdit, new_category: String) -> Result<()> {
+    let db = st.engine.db();
+    let mut c = db.write();
+    // Tek işlem: adres hatalıysa yeni kategori de oluşmaz.
+    let tx = c.transaction()?;
+    if !new_category.trim().is_empty() {
+        feed.category_id = Some(store::ensure_category(&tx, &new_category)?);
+    }
+    store::edit_feed(&tx, id, &feed)?;
+    tx.commit()?;
+    drop(c);
     changed(&app, 0);
     Ok(())
 }

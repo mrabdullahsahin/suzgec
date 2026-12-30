@@ -12,7 +12,7 @@ const ev = (key: string, m: Partial<Record<"shiftKey" | "ctrlKey" | "metaKey" | 
 });
 
 describe("çeviriler", () => {
-  const vars = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+  const vars = (s: string) => [...s.matchAll(/\{(\w+)[|}]/g)].map((m) => m[1]).sort();
   for (const [name, dict] of Object.entries({ en, de })) {
     it(`${name}: anahtarlar ve yer tutucular eksiksiz`, () => {
       expect(Object.keys(dict).sort()).toEqual(Object.keys(tr).sort());
@@ -32,6 +32,9 @@ describe("çeviriler", () => {
   it("sayıları dile göre yazar", () => {
     expect(translate("tr", "st_total", { n: 12345 })).toBe("12.345 haber");
     expect(translate("en", "st_total", { n: 12345 })).toBe("12,345 articles");
+    expect(translate("en", "hours", { n: 1 })).toBe("1 hour");
+    expect(translate("de", "days", { n: 1 })).toBe("1 Tag");
+    expect(translate("tr", "hours", { n: 1 })).toBe("1 saat");
   });
 });
 
@@ -94,6 +97,7 @@ describe("biçimler", () => {
     expect(out).not.toMatch(/\ssrc=/);
     expect(out).toContain('data-deferred="https://a.com/x.png?a=1&amp;b=2"');
     expect(out).toContain("Yükle &#34;y&#34;");
+    expect(deferImages('<video src="https://a.com/v.mp4" poster="https://a.com/p.jpg" controls=""></video>', "x")).toBe('<video preload="none" src="https://a.com/v.mp4" controls=""></video>');
   });
 });
 

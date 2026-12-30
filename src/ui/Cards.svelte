@@ -29,6 +29,7 @@
     await app.load();
     const i = app.rows.findIndex((x) => x.id === r.id);
     if (i >= 0) app.select(i);
+    else app.openEntry(r.id); // "eskiden yeniye" sıralamada ilk sayfada olmayabilir
   }
 </script>
 

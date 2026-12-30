@@ -17,9 +17,8 @@
     busy = true;
     error = "";
     try {
-      if (newCategory.trim()) f.categoryId = await api.saveCategory(0, newCategory);
       const { title, url, categoryId, refreshSec, keepDays, keepMax, fetchFull, muted, scrape } = $state.snapshot(f);
-      await api.editFeed(f.id, { title, url, categoryId, refreshSec, keepDays, keepMax, fetchFull, muted, scrape });
+      await api.editFeed(f.id, { title, url, categoryId, refreshSec, keepDays, keepMax, fetchFull, muted, scrape }, newCategory);
       app.dialog = null;
       if (url !== feed.url || JSON.stringify(scrape) !== JSON.stringify(feed.scrape)) app.refresh([f.id]);
     } catch (x) {

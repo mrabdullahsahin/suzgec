@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { api, type Row } from "../lib/api";
   import { shortDate } from "../lib/format";
   import { app, t } from "../lib/state.svelte";
@@ -12,10 +12,11 @@
 
   let box = $state<HTMLDivElement>();
   let input: HTMLInputElement;
-  let top = $state(0);
+  let top = $state(untrack(() => app.listTop));
   let height = $state(600);
   let help = $state(false);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let passed = 0;
 
   const win = $derived(slice(app.rows.length, ROW, top, height));
   const visible = $derived(app.rows.slice(win.start, win.end).map((r, i) => ({ r, n: win.start + i })));
@@ -30,19 +31,24 @@
     const i = app.index;
     if (i < 0) return;
     untrack(() => {
-      if (box) box.scrollTop = reveal(i, ROW, box.scrollTop, box.clientHeight);
+      if (!box) return;
+      const hadFocus = box.contains(document.activeElement) || document.activeElement === document.body;
+      box.scrollTop = reveal(i, ROW, box.scrollTop, box.clientHeight);
+      top = app.listTop = box.scrollTop;
+      if (hadFocus) tick().then(() => box?.querySelector<HTMLElement>(`[data-n="${i}"]`)?.focus({ preventScroll: true }));
     });
   });
-  // Başka bir listeye geçince başa dön.
+  // Yeni liste başa döner; liste yeniden kurulduysa (dar pencerede "geri") kaldığı yerden sürer.
   $effect(() => {
-    void app.scope;
-    void app.view;
-    if (box) box.scrollTop = 0;
+    void app.listEpoch;
+    if (!box) return;
+    box.scrollTop = app.listTop;
+    top = box.scrollTop;
+    passed = Math.floor(top / ROW);
   });
 
-  let passed = 0;
   function onscroll() {
-    top = box!.scrollTop;
+    top = app.listTop = box!.scrollTop;
     if (top + height > win.total - ROW * 15) app.loadMore();
     if (app.settings.markReadOnScroll) {
       const first = Math.floor(top / ROW);
@@ -54,17 +60,36 @@
     }
   }
 
+  /** Odak listedeyken ok tuşları da çalışır; odak seçimle birlikte taşınır. */
+  function rowKey(e: KeyboardEvent, n: number) {
+    const to = { ArrowDown: n + 1, ArrowUp: n - 1, Home: 0, End: app.rows.length - 1, Enter: n }[e.key];
+    if (to === undefined || to < 0 || to >= app.rows.length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    app.select(to);
+  }
+
   function oninput() {
     clearTimeout(timer);
     timer = setTimeout(() => app.load(), 220);
   }
   function clear() {
     app.query = "";
+    app.editing = null;
     app.load();
     input.focus();
   }
-  function saveSearch() {
-    const q = app.filter.query ?? "";
+  async function saveSearch() {
+    const q = app.scopedQuery;
+    const old = app.editing;
+    if (old) {
+      await app.attempt(async () => {
+        await api.saveSearch(old.id, old.name, app.query.trim());
+        app.side = await api.sidebar();
+        app.go({ type: "query", id: old.id });
+      });
+      return;
+    }
     app.dialog = {
       type: "prompt",
       title: t("saveSearch"),
@@ -93,7 +118,7 @@
     const out = (f: "rss" | "html") => app.attempt(async () => (await api.exportEntries(f, app.title, { ...app.filter, view: app.filter.view })) && app.toast(t("exported")));
     return [
       { label: t("layoutPanels"), checked: app.layout === "panels", run: () => app.setLayout("panels") },
-      { label: t("layoutCards"), checked: app.layout === "cards", run: () => app.setLayout("cards") },
+      { label: t("layoutCards"), checked: app.layout === "cards", run: () => (app.closeEntry(), app.go({ type: "all" }), app.setLayout("cards")) },
       { label: t("layoutFocus"), checked: app.layout === "focus", run: () => app.setLayout("focus") },
       null,
       { label: t("oldestFirst"), checked: app.settings.sortOldest, run: () => app.saveSettings({ sortOldest: !app.settings.sortOldest }) },
@@ -137,8 +162,8 @@
           else input.blur();
         } else if (e.key === "Enter") {
           clearTimeout(timer);
-          app.load().then(() => {
-            if (!app.rows.length) return;
+          app.load().then((ok) => {
+            if (!ok || !app.rows.length) return;
             input.blur();
             app.select(0);
           });
@@ -146,7 +171,7 @@
       }}
     />
     {#if app.query}
-      <button class="icon" aria-label={t("saveSearch")} title={t("saveSearch")} disabled={!!app.queryError} onclick={saveSearch}><Icon name="plus" size={16} /></button>
+      <button class="icon" aria-label={app.editing ? `${t("save")}: ${app.editing.name}` : t("saveSearch")} title={app.editing ? `${t("save")}: ${app.editing.name}` : t("saveSearch")} disabled={!!app.queryError || !app.query.trim()} onclick={saveSearch}><Icon name={app.editing ? "check" : "plus"} size={16} /></button>
       <button class="icon" aria-label={t("clearSearch")} title={t("clearSearch")} onclick={clear}><Icon name="close" size={15} /></button>
     {:else}
       <button class="icon" aria-expanded={help} aria-label={t("searchHelp")} title={t("searchHelp")} onclick={() => (help = !help)}><Icon name="question" size={16} /></button>
@@ -196,6 +221,7 @@
         <div style:transform="translateY({win.offset}px)">
           {#each visible as { r, n } (r.id)}
             <div
+              data-n={n}
               class={["entry", { read: r.isRead, selected: n === app.index }]}
              
               role="option"
@@ -205,11 +231,11 @@
               tabindex={n === app.index || (app.index < 0 && n === 0) ? 0 : -1}
               onclick={() => app.select(n)}
               onauxclick={(e) => e.button === 1 && r.link && app.attempt(() => api.openExternal(r.link))}
-              onkeydown={(e) => e.key === "Enter" && app.select(n)}
+              onkeydown={(e) => rowKey(e, n)}
             >
               <div class="meta">
                 {#if !r.isRead}<span class="drop"><span class="sr">{t("unread")}</span></span>{/if}
-                <span class="clip">{r.feedTitle}</span>
+                <span class="clip" dir="auto">{r.feedTitle}</span>
                 {#if r.hasAudio}<Icon name="headphones" size={13} />{:else if r.videoId}<Icon name="play" size={12} />{/if}
                 <span class="grow"></span>
                 {#if r.isStarred}<span class="fav"><Icon name="star" size={13} fill /><span class="sr">{t("starred")}</span></span>{/if}
@@ -217,7 +243,7 @@
               </div>
               <div class="cols">
                 <div class="grow">
-                  <h3>{r.title || t("untitled")}</h3>
+                  <h3 dir="auto">{r.title || t("untitled")}</h3>
                   <p class="clip">{#each label(r) as l (l.id)}<span class="label">{l.name}</span>{/each}{r.excerpt}</p>
                 </div>
                 {#if r.image && app.settings.loadImages}<img src={r.image} alt="" loading="lazy" referrerpolicy="no-referrer" onerror={(e) => ((e.currentTarget as HTMLElement).hidden = true)} />{/if}

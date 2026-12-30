@@ -2,15 +2,18 @@
   import type { Snippet } from "svelte";
   import { app, t } from "../lib/state.svelte";
   import Icon from "./Icon.svelte";
+  import Toasts from "./Toasts.svelte";
 
-  let { title, width = 480, height, children, footer }: { title: string; width?: number; height?: string; children: Snippet; footer?: Snippet } = $props();
+  let { title, width = 480, height, onclose, children, footer }: { title: string; width?: number; height?: string; onclose?: () => void; children: Snippet; footer?: Snippet } = $props();
   let el: HTMLDialogElement;
   $effect(() => {
     el.showModal();
     // İlk düğme (Kapat) yerine ilk alan odaklansın.
     el.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+    // Kaldırılmadan önce kapatılırsa tarayıcı odağı açan düğmeye geri verir.
+    return () => el.close();
   });
-  const close = () => (app.dialog = null);
+  const close = () => (onclose ? onclose() : (app.dialog = null));
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -19,7 +22,7 @@
   aria-label={title}
   style:width="min({width}px, calc(100vw - 32px))"
   style:height={height}
-  onclose={close}
+  oncancel={(e) => (e.preventDefault(), close())}
   onkeydown={(e) => e.stopPropagation()}
 >
   <header>
@@ -28,6 +31,8 @@
   </header>
   <div class="body">{@render children()}</div>
   {#if footer}<footer>{@render footer()}</footer>{/if}
+  <!-- Açık pencerenin dışındaki her şey tıklanamaz; bildirimler bu yüzden içeride. -->
+  <Toasts />
 </dialog>
 
 <style>
