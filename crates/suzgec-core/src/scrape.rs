@@ -107,6 +107,7 @@ fn compile(f: &Factory, field: &str, expr: &str) -> Result<Option<XPath>> {
     }
 }
 
+#[allow(clippy::mutable_key_type)]
 fn evaluate(cfg: &ScrapeConfig, html: &Html, base: &Url) -> Result<Vec<ParsedEntry>> {
     let pkg = Package::new();
     let doc = pkg.as_document();
@@ -143,6 +144,7 @@ fn evaluate(cfg: &ScrapeConfig, html: &Html, base: &Url) -> Result<Vec<ParsedEnt
     Ok(out)
 }
 
+#[allow(clippy::mutable_key_type)]
 fn node_html(n: Node, map: &HashMap<dom::Element, ElementRef>) -> String {
     match n {
         Node::Element(e) => map.get(&e).map(|r| r.html()).unwrap_or_default(),
@@ -151,6 +153,7 @@ fn node_html(n: Node, map: &HashMap<dom::Element, ElementRef>) -> String {
 }
 
 /// HTML ağacını XPath'in çalışabildiği XML ağacına kopyalar; geri dönüş için eşleme tutar.
+#[allow(clippy::mutable_key_type)] // düğümün özeti adresidir, içeriği değil
 fn to_xml<'d, 'h>(html: &'h Html, doc: dom::Document<'d>) -> HashMap<dom::Element<'d>, ElementRef<'h>> {
     let valid = |s: &str| {
         s.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
