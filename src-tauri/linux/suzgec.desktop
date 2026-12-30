@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Süzgeç
+GenericName=RSS Reader
+GenericName[tr]=RSS okuyucu
+Comment=Local-first RSS, podcast and YouTube reader
+Comment[tr]=Hesapsız RSS, podcast ve YouTube okuyucu
+Exec={{exec}}
+Icon={{icon}}
+Categories=Network;News;Feed;
+Keywords=rss;atom;feed;podcast;haber;
+Terminal=false
+StartupWMClass=suzgec

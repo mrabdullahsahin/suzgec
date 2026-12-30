@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Arayüz yalnızca uygulamanın kendi komutlarını çağırır; dosya, kabuk ve ağ yetkisi yoktur.",
+  "windows": ["main"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten", "core:app:allow-version"]
+}
