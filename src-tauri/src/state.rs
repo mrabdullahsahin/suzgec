@@ -80,7 +80,7 @@ pub async fn background(app: AppHandle) {
             log::warn!("scheduled refresh: {e}");
         }
         // Saklama süresi temizliği açılışta ve sonra altı saatte bir.
-        if round % 360 == 0 {
+        if round.is_multiple_of(360) {
             let engine = app.state::<App>().engine.clone();
             match tauri::async_runtime::spawn_blocking(move || engine.purge()).await {
                 Ok(Ok(n)) if n > 0 => {

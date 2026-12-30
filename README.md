@@ -20,7 +20,7 @@ kanallarını tek listede toplar, yazdığın kurala göre süzer. Haberlerin ya
 
 ## Geliştirme
 
-Gerekenler: Node 22, Rust 1.92 ve [Tauri'nin sistem bağımlılıkları](https://v2.tauri.app/start/prerequisites/)
+Gerekenler: Node 22, rustup (Rust sürümünü `rust-toolchain.toml` belirler) ve [Tauri'nin sistem bağımlılıkları](https://v2.tauri.app/start/prerequisites/)
 (Ubuntu için `scripts/linux-deps.sh`).
 
 ```bash

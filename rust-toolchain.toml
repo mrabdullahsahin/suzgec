@@ -1,0 +1,6 @@
+# CI ve yerel derleme aynı Rust'ı kullanır; yeni sürümün clippy kuralları CI'ı habersiz kırmasın.
+# Yükseltmek için: sürümü değiştir, `cargo clippy --workspace --all-targets -- -D warnings` ve `cargo test` çalıştır.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]
