@@ -15,6 +15,8 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # Tam hata ayıklama bilgisi derlemeyi ve önbelleği büyütür; hata izindeki satır numaraları kalır.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
   frontend:
@@ -41,8 +43,28 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
-        with: { shared-key: core }
+        with: { shared-key: core, cache-on-failure: true }
       - run: cargo test -p suzgec-core
+
+  # Ayrı iş: clippy'nin çıktısı derlemede kullanılamaz, aynı işte arka arkaya çalışınca süreler toplanıyor.
+  lint:
+    name: lint (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - if: runner.os == 'Linux'
+        run: scripts/linux-deps.sh build
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: lint, cache-on-failure: true }
+      # Tauri derlenirken arayüz klasörünü arar; denetim için boş sayfa yeter.
+      - shell: bash
+        run: mkdir -p dist && touch dist/index.html
+      - run: cargo clippy --workspace --all-targets -- -D warnings
 
   app:
     name: app (${{ matrix.os }})
@@ -59,11 +81,14 @@ jobs:
       - if: runner.os == 'Linux'
         run: scripts/linux-deps.sh
       - uses: Swatinem/rust-cache@v2
-        with: { shared-key: app }
+        with: { shared-key: app, cache-on-failure: true }
       - run: npm ci
       - run: npm run build:ui
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test -p suzgec
+      # Testlerden önce: iş sonra başarısız olsa da önbelleğe girer, kuruluysa atlanır.
+      - if: runner.os == 'Linux'
+        run: cargo install tauri-driver --version '^2' --locked
+      # İki komutun özellikleri aynı olmalı; yoksa Tauri baştan derlenir.
+      - run: cargo test -p suzgec --features tauri/custom-protocol
       - run: cargo build -p suzgec --features tauri/custom-protocol
 
       # Uygulama gerçekten açılıyor mu: pencere, arayüz, veritabanı ve komutlar.
@@ -72,9 +97,7 @@ jobs:
         run: node scripts/smoke.mjs target/debug/suzgec
       - name: Uçtan uca testler
         if: runner.os == 'Linux'
-        run: |
-          cargo install tauri-driver --version '^2' --locked
-          scripts/headless.sh npm run test:e2e
+        run: scripts/headless.sh npm run test:e2e
       - if: failure() && runner.os == 'Linux'
         uses: actions/upload-artifact@v7
         with: { name: e2e-output, path: e2e/output, if-no-files-found: ignore }
