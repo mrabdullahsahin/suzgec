@@ -15,6 +15,9 @@ pub enum Error {
     Network(String),
     #[error("server answered with status {0}")]
     HttpStatus(u16),
+    /// Sunucu "yavaşla" dedi (429/503); varsa istediği bekleme saniye cinsinden.
+    #[error("server asked to slow down (status {status})")]
+    RetryLater { status: u16, after: Option<i64> },
     #[error("response is larger than the allowed limit")]
     TooLarge,
     #[error("not a feed: {0}")]
@@ -48,7 +51,7 @@ impl Error {
             Error::Io(_) => "io",
             Error::Json(_) => "json",
             Error::Network(_) => "network",
-            Error::HttpStatus(_) => "httpStatus",
+            Error::HttpStatus(_) | Error::RetryLater { .. } => "httpStatus",
             Error::TooLarge => "tooLarge",
             Error::NotAFeed(_) => "notAFeed",
             Error::NoFeedFound => "noFeedFound",
@@ -66,7 +69,7 @@ impl Error {
 
     fn detail(&self) -> String {
         match self {
-            Error::HttpStatus(s) => s.to_string(),
+            Error::HttpStatus(s) | Error::RetryLater { status: s, .. } => s.to_string(),
             Error::Query { message, .. } => message.clone(),
             Error::Network(m)
             | Error::NotAFeed(m)
