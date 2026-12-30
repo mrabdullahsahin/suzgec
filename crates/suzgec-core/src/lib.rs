@@ -2,6 +2,8 @@
 
 pub mod backup;
 pub mod db;
+pub mod discover;
+pub mod engine;
 pub mod error;
 pub mod export;
 pub mod feed;
@@ -19,6 +21,7 @@ pub mod store;
 pub mod text;
 pub mod youtube;
 
+pub use engine::Engine;
 pub use error::{Error, Result};
 
 pub fn now() -> i64 {
