@@ -106,11 +106,17 @@ impl Profiles {
             return Err(Error::Invalid("activeProfile".into()));
         }
         let i = self.list.iter().position(|p| p.id == id).ok_or(Error::NotFound)?;
-        self.list.remove(i);
-        self.save()?;
-        for ext in ["db", "db-wal", "db-shm"] {
+        // Windows'ta süren bir yenileme dosyayı açık tutabilir. Silinemeyen profil listeden
+        // de düşmesin; yoksa sonraki açılışta adsız olarak geri gelir.
+        match std::fs::remove_file(self.path(id)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        }
+        for ext in ["db-wal", "db-shm"] {
             let _ = std::fs::remove_file(self.dir.join(format!("{id}.{ext}")));
         }
+        self.list.remove(i);
+        self.save()?;
         Ok(())
     }
 }

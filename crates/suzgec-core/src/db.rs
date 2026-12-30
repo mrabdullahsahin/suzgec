@@ -2,12 +2,16 @@
 
 use crate::{
     error::{Error, Result},
+    plugin::{self, Plugin},
     text::fold,
 };
 use rusqlite::{functions::FunctionFlags, Connection, OpenFlags};
 use std::{
     path::{Path, PathBuf},
-    sync::{Mutex, MutexGuard},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex, MutexGuard,
+    },
     time::Duration,
 };
 
@@ -20,6 +24,9 @@ pub struct Db {
     path: PathBuf,
     write: Mutex<Connection>,
     read: Mutex<Connection>,
+    /// Yedekten dönülünce artar; o sırada ağda olan işler eski kimliklerle yazmasın.
+    generation: AtomicU64,
+    plugins: Mutex<Option<Arc<Vec<Plugin>>>>,
 }
 
 impl Db {
@@ -44,7 +51,7 @@ impl Db {
         read.pragma_update(None, "temp_store", "MEMORY")?;
         register_functions(&read)?;
 
-        Ok(Db { path: path.to_owned(), write: Mutex::new(write), read: Mutex::new(read) })
+        Ok(Db { path: path.to_owned(), write: Mutex::new(write), read: Mutex::new(read), generation: AtomicU64::new(0), plugins: Mutex::default() })
     }
 
     pub fn path(&self) -> &Path {
@@ -60,14 +67,42 @@ impl Db {
     pub fn read(&self) -> MutexGuard<'_, Connection> {
         self.read.lock().unwrap_or_else(|e| e.into_inner())
     }
+
+    pub fn generation(&self) -> u64 {
+        self.generation.load(Ordering::SeqCst)
+    }
+
+    /// Yazma kilidi tutulurken çağrılır.
+    pub(crate) fn replaced(&self) {
+        self.generation.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// Etkin eklentiler; her profilin kendi listesi vardır. Okuma kilidi tutulurken çağrılmaz.
+    pub fn plugins(&self) -> Result<Arc<Vec<Plugin>>> {
+        let mut cache = self.plugins.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(p) = cache.as_ref() {
+            return Ok(p.clone());
+        }
+        let loaded = Arc::new(plugin::load_enabled(&self.read())?);
+        *cache = Some(loaded.clone());
+        Ok(loaded)
+    }
+
+    pub fn reload_plugins(&self) {
+        *self.plugins.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
 }
 
 pub fn migrate(conn: &mut Connection) -> Result<()> {
+    migrate_to(conn, MIGRATIONS.len())
+}
+
+pub fn migrate_to(conn: &mut Connection, target: usize) -> Result<()> {
     let version: usize = conn.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))? as usize;
     if version > MIGRATIONS.len() {
         return Err(Error::Backup(format!("newer schema version {version}")));
     }
-    for (i, sql) in MIGRATIONS.iter().enumerate().skip(version) {
+    for (i, sql) in MIGRATIONS.iter().enumerate().take(target).skip(version) {
         let tx = conn.transaction()?;
         tx.execute_batch(sql)?;
         tx.pragma_update(None, "user_version", (i + 1) as i64)?;

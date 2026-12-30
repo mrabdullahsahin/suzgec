@@ -40,8 +40,11 @@ pub fn restore(db: &Db, source: &Path) -> Result<()> {
     validate(&src)?;
     let mut live = db.write();
     Backup::new(&src, &mut live)?.run_to_completion(1000, Duration::ZERO, None)?;
+    db.replaced();
     live.pragma_update(None, "journal_mode", "WAL")?;
     db::migrate(&mut live)?;
+    drop(live);
+    db.reload_plugins();
     Ok(())
 }
 
@@ -60,20 +63,18 @@ fn validate(src: &Connection) -> Result<()> {
         return Err(bad("corrupt"));
     }
     // Yedek başka birinden gelmiş olabilir. Şemaya gizlenmiş tetikleyici ya da görünüm kabul edilmez.
-    if version == db::schema_version() {
-        let mut fresh = Connection::open_in_memory()?;
-        db::register_functions(&fresh)?;
-        db::migrate(&mut fresh)?;
-        if schema(src)? != schema(&fresh)? {
-            return Err(bad("unexpectedSchema"));
-        }
+    let mut fresh = Connection::open_in_memory()?;
+    db::register_functions(&fresh)?;
+    db::migrate_to(&mut fresh, version as usize)?;
+    if schema(src)? != schema(&fresh)? {
+        return Err(bad("unexpectedSchema"));
     }
     Ok(())
 }
 
 fn schema(c: &Connection) -> Result<Vec<(String, String, String)>> {
     let v = c
-        .prepare("SELECT type, name, coalesce(sql, '') FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name")?
+        .prepare("SELECT type, name, coalesce(sql, '') FROM sqlite_master WHERE substr(name, 1, 7) <> 'sqlite_' ORDER BY type, name")?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
         .collect::<Result<_, _>>()?;
     Ok(v)

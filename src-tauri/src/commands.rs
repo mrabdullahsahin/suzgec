@@ -466,7 +466,6 @@ pub fn backup_create(app: AppHandle, st: S) -> Result<bool> {
 pub async fn backup_restore(app: AppHandle, st: S<'_>) -> Result<bool> {
     let Some(p) = ask_open(&app, "Süzgeç", &["szg"]) else { return Ok(false) };
     backup::restore(&st.engine.db(), &p)?;
-    st.engine.reload_plugins();
     if let Err(e) = state::apply_feed_server(&app).await {
         log::warn!("feed server: {e}");
     }
@@ -549,21 +548,21 @@ pub fn plugin_install(app: AppHandle, st: S) -> Result<bool> {
     let Some(p) = ask_open(&app, "WebAssembly", &["wasm"]) else { return Ok(false) };
     let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("plugin").to_owned();
     plugin::install(&st.engine.db().write(), &name, &read_limited(&p, 8 << 20)?)?;
-    st.engine.reload_plugins();
+    st.engine.db().reload_plugins();
     Ok(true)
 }
 
 #[tauri::command(async)]
 pub fn plugin_enable(st: S, id: String, on: bool) -> Result<()> {
     plugin::set_enabled(&st.engine.db().write(), &id, on)?;
-    st.engine.reload_plugins();
+    st.engine.db().reload_plugins();
     Ok(())
 }
 
 #[tauri::command(async)]
 pub fn plugin_delete(st: S, id: String) -> Result<()> {
     plugin::remove(&st.engine.db().write(), &id)?;
-    st.engine.reload_plugins();
+    st.engine.db().reload_plugins();
     Ok(())
 }
 

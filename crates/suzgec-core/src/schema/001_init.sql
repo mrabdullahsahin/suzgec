@@ -4,8 +4,9 @@ CREATE TABLE categories (
     sort INTEGER NOT NULL DEFAULT 0
 );
 
+-- AUTOINCREMENT: silinen feed'in numarası, süren bir yenileme varken yenisine geçmesin.
 CREATE TABLE feeds (
-    id              INTEGER PRIMARY KEY,
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
     category_id     INTEGER REFERENCES categories(id) ON DELETE SET NULL,
     url             TEXT NOT NULL UNIQUE,
     site_url        TEXT NOT NULL DEFAULT '',
@@ -54,12 +55,15 @@ CREATE TABLE entries (
     enclosure      TEXT,
     video_id       TEXT,
     play_pos       REAL NOT NULL DEFAULT 0,
+    -- Kurallar henüz uygulanmadı; uygulama tam o sırada kapanırsa sonraki yenileme tamamlar.
+    rules_pending  INTEGER NOT NULL DEFAULT 1,
     UNIQUE (feed_id, guid)
 );
 CREATE INDEX entries_time ON entries(published_at DESC, id DESC);
 CREATE INDEX entries_feed_time ON entries(feed_id, published_at DESC, id DESC);
 CREATE INDEX entries_unread ON entries(published_at DESC, id DESC) WHERE is_read = 0;
 CREATE INDEX entries_feed_unread ON entries(feed_id, published_at DESC, id DESC) WHERE is_read = 0;
+CREATE INDEX entries_pending ON entries(feed_id) WHERE rules_pending = 1;
 CREATE INDEX entries_starred ON entries(published_at DESC, id DESC) WHERE is_starred = 1;
 
 -- İçerik fold() ile katlanarak yazılır; dizin metnin kopyasını tutmaz.

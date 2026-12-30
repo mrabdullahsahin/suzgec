@@ -292,15 +292,17 @@ pub struct Upsert {
     pub updated: usize,
 }
 
-/// Aynı kayıt ikinci kez gelirse kopyalanmaz; içeriği değiştiyse yerinde güncellenir ve
-/// okundu/favori durumu korunur. İşlem (transaction) çağıranındır.
+/// Aynı kayıt ikinci kez gelirse kopyalanmaz; içeriği değiştiyse yerinde güncellenir,
+/// okundu/favori durumu ve (bağlantı aynıysa) çekilmiş tam metin korunur. İşlem (transaction) çağıranındır.
 pub fn upsert_entries(c: &Connection, feed_id: Id, entries: &[ParsedEntry], seen_at: i64) -> Result<Upsert> {
     let mut out = Upsert::default();
     let mut find = c.prepare_cached("SELECT id, content_hash FROM entries WHERE feed_id = ?1 AND guid = ?2")?;
     let mut touch = c.prepare_cached("UPDATE entries SET last_seen_at = ?2 WHERE id = ?1")?;
     let mut update = c.prepare_cached(
-        "UPDATE entries SET title = ?2, author = ?3, link = ?4, content = ?5, text = ?6, categories = ?7, image = ?8, content_hash = ?9, \
-         updated_at = ?10, last_seen_at = ?10, enclosure = ?11, video_id = ?12, full_content = NULL WHERE id = ?1",
+        "UPDATE entries SET title = ?2, author = ?3, link = ?4, content = ?5, \
+         text = CASE WHEN link = ?4 AND full_content IS NOT NULL THEN text ELSE ?6 END, categories = ?7, image = ?8, content_hash = ?9, \
+         updated_at = ?10, last_seen_at = ?10, enclosure = ?11, video_id = ?12, \
+         full_content = CASE WHEN link = ?4 THEN full_content END WHERE id = ?1",
     )?;
     let mut insert = c.prepare_cached(
         "INSERT INTO entries(feed_id, guid, title, author, link, content, text, categories, image, published_at, fetched_at, updated_at, \
@@ -530,6 +532,17 @@ pub fn apply_rules(c: &Connection, ids: &[Id]) -> Result<Vec<Id>> {
     }
     notify.sort_unstable();
     notify.dedup();
+    Ok(notify)
+}
+
+/// Feed'in kuraldan geçmemiş bütün kayıtlarına kuralları bir kez uygular.
+pub fn apply_pending(c: &Connection, feed_id: Id) -> Result<Vec<Id>> {
+    let ids = c
+        .prepare_cached("SELECT id FROM entries WHERE feed_id = ?1 AND rules_pending = 1 ORDER BY id")?
+        .query_map([feed_id], |r| r.get(0))?
+        .collect::<Result<Vec<Id>, _>>()?;
+    let notify = apply_rules(c, &ids)?;
+    c.prepare_cached("UPDATE entries SET rules_pending = 0 WHERE feed_id = ?1 AND rules_pending = 1")?.execute([feed_id])?;
     Ok(notify)
 }
 

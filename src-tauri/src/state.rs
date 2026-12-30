@@ -50,21 +50,26 @@ pub async fn refresh(app: &AppHandle, only: Option<Vec<i64>>) -> Result<suzgec_c
     if bulk && st.refreshing.swap(true, Ordering::SeqCst) {
         return Ok(Default::default());
     }
-    let res = st
+    // Yenileme yarıda kesilse de bayrak iner; yoksa bir daha hiç yenilenmez.
+    let _done = bulk.then(|| Done(&st.refreshing));
+    let sum = st
         .engine
         .refresh(only, |p: Progress| {
             let _ = app.emit("progress", p);
         })
-        .await;
-    if bulk {
-        st.refreshing.store(false, Ordering::SeqCst);
-    }
-    let sum = res?;
+        .await?;
     if sum.added > 0 || sum.failed > 0 {
         changed(app, sum.added);
     }
     crate::notify::new_entries(app, &sum);
     Ok(sum)
+}
+
+struct Done<'a>(&'a AtomicBool);
+impl Drop for Done<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
 }
 
 pub async fn background(app: AppHandle) {

@@ -1,5 +1,5 @@
 use crate::state::App;
-use suzgec_core::{engine::Summary, store};
+use suzgec_core::engine::{Summary, HEADLINES};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_notification::NotificationExt;
 
@@ -46,15 +46,10 @@ pub fn new_entries(app: &AppHandle, sum: &Summary) {
         }
     };
     // Kuralla istenen bildirimler tek tek, en çok üç tane; fazlası özetlenir.
-    let db = st.engine.db();
-    if !sum.notify.is_empty() {
-        for id in sum.notify.iter().take(3) {
-            if let Ok(e) = store::entry(&db.read(), *id) {
-                show(e.row.feed_title, e.row.title);
-            }
-        }
+    for (feed, title) in &sum.headlines {
+        show(feed.clone(), title.clone());
     }
-    let rest = if s.notify_new { sum.audible.saturating_sub(sum.notify.len().min(3)) } else { sum.notify.len().saturating_sub(3) };
+    let rest = if s.notify_new { sum.audible.saturating_sub(sum.notify.len().min(HEADLINES)) } else { sum.notify.len().saturating_sub(HEADLINES) };
     if rest > 0 {
         let t = texts(&s.lang);
         show("Süzgeç".into(), format!("{rest} {}", if rest == 1 { t.new_one } else { t.new_many }));

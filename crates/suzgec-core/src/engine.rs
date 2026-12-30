@@ -9,13 +9,14 @@ use crate::{
     now, plugin, readable, sanitize, scrape,
     settings::Settings,
     store,
-    text::html_to_text,
+    text::{html_to_text, page_head},
 };
-use futures_util::{stream, StreamExt};
+use futures_util::{stream, FutureExt, StreamExt};
 use rusqlite::{params, Connection};
 use serde::Serialize;
 use std::{
     collections::HashSet,
+    panic::AssertUnwindSafe,
     sync::{Arc, Mutex, RwLock},
 };
 
@@ -24,6 +25,7 @@ const MIN_INTERVAL: i64 = 15 * 60;
 const MAX_INTERVAL: i64 = 24 * 3600;
 /// Tek yenilemede en çok bu kadar kaydın tam metni çekilir; siteye yüklenmemek için.
 const FULL_PER_REFRESH: usize = 15;
+pub const HEADLINES: usize = 3;
 
 #[derive(Debug, Clone, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -40,6 +42,10 @@ pub struct Summary {
     pub notify: Vec<Id>,
     /// Sessize alınmamış feed'lerden gelen yeni kayıt sayısı.
     pub audible: usize,
+    /// Bildirimde gösterilecek (kaynak, başlık) çiftleri. Profil bu arada değişmiş olabileceği
+    /// için numaralar sonradan aranmaz.
+    #[serde(skip)]
+    pub headlines: Vec<(String, String)>,
 }
 
 #[derive(Debug, Default)]
@@ -55,12 +61,11 @@ pub struct Engine {
     db: RwLock<Arc<Db>>,
     pub http: Http,
     busy: Mutex<HashSet<(String, Id)>>,
-    plugins: RwLock<Option<Arc<Vec<plugin::Plugin>>>>,
 }
 
 impl Engine {
     pub fn new(db: Db) -> Result<Self> {
-        Ok(Engine { db: RwLock::new(Arc::new(db)), http: Http::new()?, busy: Mutex::default(), plugins: RwLock::default() })
+        Ok(Engine { db: RwLock::new(Arc::new(db)), http: Http::new()?, busy: Mutex::default() })
     }
 
     /// Süren iş kendi profilinde bitsin diye çağıranlar Arc'ı baştan alıp saklar.
@@ -70,20 +75,6 @@ impl Engine {
 
     pub fn swap_db(&self, db: Db) {
         *self.db.write().unwrap_or_else(|e| e.into_inner()) = Arc::new(db);
-        self.reload_plugins();
-    }
-
-    pub fn reload_plugins(&self) {
-        *self.plugins.write().unwrap_or_else(|e| e.into_inner()) = None;
-    }
-
-    pub fn plugins(&self) -> Result<Arc<Vec<plugin::Plugin>>> {
-        if let Some(p) = self.plugins.read().unwrap_or_else(|e| e.into_inner()).as_ref() {
-            return Ok(p.clone());
-        }
-        let loaded = Arc::new(plugin::load_enabled(&self.db().read())?);
-        *self.plugins.write().unwrap_or_else(|e| e.into_inner()) = Some(loaded.clone());
-        Ok(loaded)
     }
 
     /// Vakti gelenleri (ya da `only` verilirse onları, vakti gelmese de) yeniler.
@@ -103,7 +94,7 @@ impl Engine {
             return Ok(sum);
         }
         on_progress(Progress { done: 0, total });
-        let mut jobs = stream::iter(ids).map(|id| self.refresh_in(db.clone(), id)).buffer_unordered(CONCURRENCY);
+        let mut jobs = stream::iter(ids).map(|id| self.refresh_guarded(db.clone(), id)).buffer_unordered(CONCURRENCY);
         let mut done = 0;
         while let Some(r) = jobs.next().await {
             done += 1;
@@ -120,11 +111,45 @@ impl Engine {
             }
             on_progress(Progress { done, total });
         }
+        let c = db.read();
+        for id in sum.notify.iter().take(HEADLINES) {
+            if let Ok(e) = store::entry(&c, *id) {
+                sum.headlines.push((e.row.feed_title, e.row.title));
+            }
+        }
         Ok(sum)
     }
 
     pub async fn refresh_feed(&self, id: Id) -> Result<Outcome> {
-        self.refresh_in(self.db(), id).await
+        self.refresh_guarded(self.db(), id).await
+    }
+
+    /// Tek bir bozuk kaynak yüzünden panikleyen kütüphane bütün yenilemeyi durdurmasın.
+    async fn refresh_guarded(&self, db: Arc<Db>, id: Id) -> Result<Outcome> {
+        let generation = db.generation();
+        match AssertUnwindSafe(self.refresh_in(db.clone(), id)).catch_unwind().await {
+            Ok(r) => r,
+            Err(_) => {
+                log::error!("feed {id}: panicked");
+                let e = Error::NotAFeed("internal".into());
+                self.record_error(&db, generation, id, &e)?;
+                Err(e)
+            }
+        }
+    }
+
+    fn record_error(&self, db: &Db, generation: u64, id: Id, e: &Error) -> Result<()> {
+        let detail = serde_json::to_string(e).unwrap_or_default();
+        // Okuma kilidi yazma kilidinden önce alınıp bırakılır; iç içe kilit yok.
+        let wait = backoff(&db.read(), id, e);
+        let c = db.write();
+        if db.generation() == generation {
+            c.execute(
+                "UPDATE feeds SET error_count = error_count + 1, last_error = ?2, last_fetch_at = ?3, next_fetch_at = ?3 + ?4 WHERE id = ?1",
+                params![id, detail, now(), wait],
+            )?;
+        }
+        Ok(())
     }
 
     async fn refresh_in(&self, db: Arc<Db>, id: Id) -> Result<Outcome> {
@@ -134,44 +159,49 @@ impl Engine {
             return Ok(Outcome::default());
         }
         let _guard = Release(&self.busy, key);
-        let res = self.fetch_and_store(&db, id).await;
+        let generation = db.generation();
+        let res = self.fetch_and_store(&db, generation, id).await;
         if let Err(e) = &res {
             if !matches!(e, Error::NotFound) {
                 log::info!("feed {id}: {e}");
-                let detail = serde_json::to_string(e).unwrap_or_default();
-                // Okuma kilidi yazma kilidinden önce alınıp bırakılır; iç içe kilit yok.
-                let wait = backoff(&db.read(), id, e);
-                db.write().execute(
-                    "UPDATE feeds SET error_count = error_count + 1, last_error = ?2, last_fetch_at = ?3, next_fetch_at = ?3 + ?4 WHERE id = ?1",
-                    params![id, detail, now(), wait],
-                )?;
+                self.record_error(&db, generation, id, e)?;
             }
         }
         res
     }
 
-    async fn fetch_and_store(&self, db: &Arc<Db>, id: Id) -> Result<Outcome> {
-        let (feed, v, settings) = {
+    async fn fetch_and_store(&self, db: &Arc<Db>, generation: u64, id: Id) -> Result<Outcome> {
+        // İlk deneme başarısız olduysa sonraki başarı hâlâ "ilk yükleme"dir.
+        let (feed, v, first, settings) = {
             let c = db.read();
-            let v = c.query_row("SELECT etag, last_modified FROM feeds WHERE id = ?1", [id], |r| {
-                Ok(Validators { etag: r.get(0)?, last_modified: r.get(1)? })
-            });
-            (store::feed(&c, id)?, v?, Settings::load(&c)?)
+            let (v, first) = c.query_row("SELECT etag, last_modified, last_content_at IS NULL FROM feeds WHERE id = ?1", [id], |r| {
+                Ok((Validators { etag: r.get(0)?, last_modified: r.get(1)? }, r.get(2)?))
+            })?;
+            (store::feed(&c, id)?, v, first, Settings::load(&c)?)
         };
-        let first = feed.last_fetch_at.is_none();
+        // Ağdayken feed silinmiş, düzenlenmiş ya da yedekten dönülmüş olabilir; o zaman sonuç atılır.
+        let same = |c: &Connection| {
+            db.generation() == generation && store::feed(c, id).is_ok_and(|n| n.url == feed.url && n.kind == feed.kind && n.scrape == feed.scrape)
+        };
         let t = now();
         let got = match self.http.get_if_changed(&feed.url, &v).await? {
             Reply::Ok(f) => *f,
             Reply::NotModified => {
-                let c = db.write();
-                let next = t + interval(&c, &feed, &settings)?;
-                c.execute("UPDATE feeds SET error_count = 0, last_error = NULL, last_fetch_at = ?2, next_fetch_at = ?3 WHERE id = ?1", [id, t, next])?;
-                return Ok(Outcome { muted: feed.muted, ..Default::default() });
+                let mut c = db.write();
+                if !same(&c) {
+                    return Ok(Outcome::default());
+                }
+                let tx = c.transaction()?;
+                let next = t + interval(&tx, &feed, &settings)?;
+                let notify = store::apply_pending(&tx, id)?;
+                tx.execute("UPDATE feeds SET error_count = 0, last_error = NULL, last_fetch_at = ?2, next_fetch_at = ?3 WHERE id = ?1", [id, t, next])?;
+                tx.commit()?;
+                return Ok(Outcome { notify, muted: feed.muted, ..Default::default() });
             }
             Reply::Backoff { status, after } => return Err(Error::RetryLater { status, after }),
         };
 
-        let plugins = self.plugins()?;
+        let plugins = db.plugins()?;
         let (kind, cfg, title) = (feed.kind, feed.scrape.clone().unwrap_or_default(), feed.title.clone());
         let validators = got.validators.clone();
         // Ayrıştırma ve eklentiler işlemciyi yorar; ağ iş parçacıklarını kilitlemesin.
@@ -189,10 +219,13 @@ impl Engine {
             // Site düzeni değişmiş olabilir; sessizce boş kalmak yerine kullanıcıya göster.
             return Err(Error::Scrape("noItems".into()));
         }
-        parsed.site_url.truncate(2000);
+        parsed.site_url = feed::truncate(&parsed.site_url, 2000).to_owned();
 
         let up = {
             let mut c = db.write();
+            if !same(&c) {
+                return Ok(Outcome::default());
+            }
             let tx = c.transaction()?;
             let up = store::upsert_entries(&tx, id, &parsed.entries, t)?;
             tx.execute(
@@ -219,43 +252,55 @@ impl Engine {
         };
 
         if feed.fetch_full {
-            self.fill_full(db, &up.added).await;
+            self.fill_full(db, generation, &up.added).await;
         }
         let notify = {
             let mut c = db.write();
+            if !same(&c) {
+                return Ok(Outcome::default());
+            }
             let tx = c.transaction()?;
-            let n = store::apply_rules(&tx, &up.added)?;
+            let n = store::apply_pending(&tx, id)?;
             tx.commit()?;
             n
         };
         if feed.icon.is_none() {
             let site = if parsed.site_url.is_empty() { feed.url.clone() } else { parsed.site_url.clone() };
             if let Some(i) = self.icon(&site, parsed.icon.as_deref()).await {
-                db.write().execute("UPDATE feeds SET icon = ?2 WHERE id = ?1", params![id, i])?;
+                let c = db.write();
+                if same(&c) {
+                    c.execute("UPDATE feeds SET icon = ?2 WHERE id = ?1", params![id, i])?;
+                }
             }
         }
         Ok(Outcome { added: up.added, updated: up.updated, notify, first, muted: feed.muted })
     }
 
-    async fn fill_full(&self, db: &Arc<Db>, ids: &[Id]) {
+    async fn fill_full(&self, db: &Arc<Db>, generation: u64, ids: &[Id]) {
         for id in ids.iter().rev().take(FULL_PER_REFRESH) {
-            if let Err(e) = self.fetch_full_in(db, *id).await {
+            if let Err(e) = self.fetch_full_in(db, generation, *id).await {
                 log::debug!("full text {id}: {e}");
             }
         }
     }
 
     pub async fn fetch_full(&self, id: Id) -> Result<String> {
-        self.fetch_full_in(&self.db(), id).await
+        let db = self.db();
+        let generation = db.generation();
+        self.fetch_full_in(&db, generation, id).await
     }
 
-    async fn fetch_full_in(&self, db: &Arc<Db>, id: Id) -> Result<String> {
+    async fn fetch_full_in(&self, db: &Arc<Db>, generation: u64, id: Id) -> Result<String> {
         let link = store::entry(&db.read(), id)?.row.link;
         if link.is_empty() {
             return Err(Error::Invalid("noLink".into()));
         }
         let html = readable::fetch(&self.http, &link).await?;
-        store::set_full_content(&db.write(), id, &html)?;
+        let c = db.write();
+        if db.generation() != generation || store::entry(&c, id)?.row.link != link {
+            return Err(Error::NotFound);
+        }
+        store::set_full_content(&c, id, &html)?;
         Ok(html)
     }
 
@@ -265,9 +310,9 @@ impl Engine {
         let mut tries: Vec<String> = Vec::new();
         if let Ok(page) = self.http.get(base.as_str()).await {
             if page.content_type.as_deref().is_some_and(|c| c.contains("html")) {
-                let html = String::from_utf8_lossy(&page.body).into_owned();
                 let b = url::Url::parse(&page.url).ok()?;
-                tries.extend(icon_links(&html, &b));
+                let found = tokio::task::spawn_blocking(move || icon_links(page_head(&String::from_utf8_lossy(&page.body)), &b)).await;
+                tries.extend(found.unwrap_or_default());
             }
         } else {
             return None; // çevrimdışıysak sonra yeniden dene
@@ -295,8 +340,9 @@ impl Engine {
 
     /// Okuyucuda gösterilecek içerik. Veritabanı yedekten gelmiş olabileceği için yeniden temizlenir.
     pub fn open_entry(&self, id: Id) -> Result<Entry> {
-        let mut e = store::entry(&self.db().read(), id)?;
-        for p in self.plugins()?.iter().filter(|p| p.handles(plugin::Hook::Render)) {
+        let db = self.db();
+        let mut e = store::entry(&db.read(), id)?;
+        for p in db.plugins()?.iter().filter(|p| p.handles(plugin::Hook::Render)) {
             let input = plugin::Input {
                 title: &e.row.title,
                 author: &e.row.author,
