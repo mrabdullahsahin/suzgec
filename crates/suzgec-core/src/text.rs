@@ -1,5 +1,6 @@
 //! Arama ve karşılaştırma için metin yardımcıları.
 
+pub use crate::depth::too_deep;
 use ego_tree::iter::Edge;
 use scraper::Node;
 use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
@@ -64,33 +65,10 @@ pub fn html_to_text(html: &str) -> String {
     collapse_ws(&out)
 }
 
-/// HTML ayrıştırıcısı iç içe etikette karesel yavaşlar; on binlerce açık `<div>` uygulamayı
-/// dakikalarca kilitleyebilir. Gerçek makaleler bu sınırın çok altındadır.
-pub fn too_deep(html: &str) -> bool {
-    const LIMIT: i64 = 1_000;
-    let b = html.as_bytes();
-    let mut depth = 0i64;
-    for (i, _) in html.match_indices('<') {
-        match b.get(i + 1) {
-            Some(b'/') => depth = (depth - 1).max(0),
-            Some(c) if c.is_ascii_alphabetic() => {
-                let name = &html[i + 1..];
-                let end = name.find(|c: char| !c.is_ascii_alphanumeric()).unwrap_or(name.len());
-                let void = matches!(
-                    name[..end].to_ascii_lowercase().as_str(),
-                    "br" | "img" | "hr" | "input" | "meta" | "link" | "source" | "wbr" | "p" | "li" | "td" | "tr" | "option"
-                );
-                if !void {
-                    depth += 1;
-                }
-            }
-            _ => {}
-        }
-        if depth > LIMIT {
-            return true;
-        }
-    }
-    false
+/// Yalnızca `<head>` bilgisi gereken sayfaların başı; aşırı iç içeyse boş.
+pub fn page_head(html: &str) -> &str {
+    let head = crate::feed::truncate(html, 256 * 1024);
+    if too_deep(head) { "" } else { head }
 }
 
 pub fn strip_tags(html: &str) -> String {

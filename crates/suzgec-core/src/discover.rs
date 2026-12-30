@@ -4,7 +4,7 @@ use crate::{
     error::{Error, Result},
     feed,
     net::{parse_url, Http},
-    text::collapse_ws,
+    text::{collapse_ws, page_head},
     youtube::{self, Target},
 };
 use scraper::{Html, Selector};
@@ -34,7 +34,10 @@ pub async fn discover(http: &Http, input: &str) -> Result<Vec<Candidate>> {
         return Ok(vec![Candidate { url: page.url, title: f.title, site_url: f.site_url, note: None }]);
     }
     let base = Url::parse(&page.url).map_err(|_| Error::InvalidUrl(page.url.clone()))?;
-    let found = links(&feed::decode(&page.body, ct), &base);
+    let b = base.clone();
+    let body = page.body;
+    let ct = page.content_type;
+    let found = tokio::task::spawn_blocking(move || links(page_head(&feed::decode(&body, ct.as_deref())), &b)).await.unwrap_or_default();
     if !found.is_empty() {
         return Ok(found);
     }

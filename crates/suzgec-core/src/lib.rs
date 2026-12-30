@@ -2,6 +2,7 @@
 
 pub mod backup;
 pub mod db;
+mod depth;
 pub mod discover;
 pub mod engine;
 pub mod error;
