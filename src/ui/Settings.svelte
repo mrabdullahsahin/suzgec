@@ -60,7 +60,7 @@
   <div class="layout">
     <div class="tabs" role="tablist" aria-orientation="vertical" aria-label={t("settings")}>
       {#each TABS as x (x)}
-        <button role="tab" id="tab-{x}" aria-selected={tab === x} aria-controls="panel" tabindex={tab === x ? 0 : -1} onclick={() => (tab = x)}
+        <button role="tab" id="tab-{x}" aria-selected={tab === x} aria-controls="panel" tabindex={tab === x ? 0 : -1} data-autofocus={tab === x ? "" : undefined} onclick={() => (tab = x)}
           onkeydown={(e) => {
             const d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
             if (!d) return;

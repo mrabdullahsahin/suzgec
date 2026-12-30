@@ -85,8 +85,8 @@ pub fn sidebar(st: S) -> Result<Sidebar> {
     })
 }
 
-#[tauri::command(async)]
-pub fn settings_save(app: AppHandle, st: S, settings: Settings) -> Result<Settings> {
+#[tauri::command]
+pub async fn settings_save(app: AppHandle, st: S<'_>, settings: Settings) -> Result<Settings> {
     let old = st.settings();
     let new = settings.save(&st.engine.db().write())?;
     if old.lang != new.lang {
@@ -96,8 +96,12 @@ pub fn settings_save(app: AppHandle, st: S, settings: Settings) -> Result<Settin
         // Yeni aralık bir sonraki turda geçerli olsun diye beklemeyi sıfırla.
         st.engine.db().write().execute("UPDATE feeds SET next_fetch_at = 0 WHERE refresh_sec IS NULL", [])?;
     }
-    if (old.feed_server, old.feed_server_port, &old.feed_server_key) != (new.feed_server, new.feed_server_port, &new.feed_server_key) {
-        tauri::async_runtime::block_on(state::apply_feed_server(&app))?;
+    if old.feed_server != new.feed_server || (new.feed_server && (old.feed_server_port, &old.feed_server_key) != (new.feed_server_port, &new.feed_server_key)) {
+        if let Err(e) = state::apply_feed_server(&app).await {
+            // Kapı doluysa ayar "açık" görünüp çalışmıyor olmasın.
+            Settings { feed_server: false, ..new }.save(&st.engine.db().write())?;
+            return Err(e);
+        }
     }
     Ok(new)
 }
@@ -443,12 +447,14 @@ pub fn backup_create(app: AppHandle, st: S) -> Result<bool> {
     Ok(true)
 }
 
-#[tauri::command(async)]
-pub fn backup_restore(app: AppHandle, st: S) -> Result<bool> {
+#[tauri::command]
+pub async fn backup_restore(app: AppHandle, st: S<'_>) -> Result<bool> {
     let Some(p) = ask_open(&app, "Süzgeç", &["szg"]) else { return Ok(false) };
     backup::restore(&st.engine.db(), &p)?;
     st.engine.reload_plugins();
-    tauri::async_runtime::block_on(state::apply_feed_server(&app))?;
+    if let Err(e) = state::apply_feed_server(&app).await {
+        log::warn!("feed server: {e}");
+    }
     tray::relabel(&app);
     changed(&app, 0);
     Ok(true)
@@ -506,11 +512,11 @@ pub fn profile_delete(st: S, id: String) -> Result<Vec<Profile>> {
     Ok(p.list.clone())
 }
 
-#[tauri::command(async)]
-pub fn profile_switch(app: AppHandle, st: S, id: String) -> Result<()> {
+#[tauri::command]
+pub async fn profile_switch(app: AppHandle, st: S<'_>, id: String) -> Result<()> {
     let db = Profiles::switch(&mut lock(&st.profiles), &id)?;
     st.engine.swap_db(db);
-    if let Err(e) = tauri::async_runtime::block_on(state::apply_feed_server(&app)) {
+    if let Err(e) = state::apply_feed_server(&app).await {
         log::warn!("feed server: {e}");
     }
     tray::relabel(&app);

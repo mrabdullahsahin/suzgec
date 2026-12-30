@@ -55,6 +55,12 @@
     ];
   };
 
+  /** Sağ tık, satırın menü düğmesiyle aynı menüyü açar. */
+  const context = (e: MouseEvent & { currentTarget: HTMLElement }) => {
+    e.preventDefault();
+    e.currentTarget.querySelector<HTMLElement>(".tools button")?.click();
+  };
+
   function drop(id: number) {
     over = undefined;
     const f = dragging;
@@ -64,7 +70,7 @@
 </script>
 
 {#snippet item(scope: Scope, icon: IconName, name: string, count: number, menu?: () => (MenuItem | null)[])}
-  <div class={["item", { active: active(scope) }]}>
+  <div class={["item", { active: active(scope) }]} oncontextmenu={context} role="presentation">
     <button class="main" aria-current={active(scope) ? "page" : undefined} onclick={() => app.go(scope)}>
       <Icon name={icon} size={16} /><span class="clip grow">{name}</span>
       {#if count}<span class="count">{num(count)}</span>{/if}
@@ -78,6 +84,7 @@
     class={["item", { active: active({ type: "feed", id: f.id }) }]}
    
     role="listitem"
+    oncontextmenu={context}
     draggable="true"
     ondragstart={(e) => {
       dragging = f;
@@ -135,7 +142,7 @@
         ondrop={(e) => (e.preventDefault(), drop(g.id))}
       >
         {#if g.name}
-          <div class={["item", { active: active({ type: "category", id: g.id }) }]}>
+          <div class={["item", { active: active({ type: "category", id: g.id }) }]} oncontextmenu={context} role="presentation">
             <button class={["fold", { open: !closed[g.id] }]} aria-expanded={!closed[g.id]} aria-label={g.name} onclick={() => (closed[g.id] = !closed[g.id])}><Icon name="chevron" size={14} /></button>
             <button class="main cat" onclick={() => app.go({ type: "category", id: g.id })}>
               <span class="clip grow">{g.name}</span>
@@ -275,7 +282,8 @@
     display: none;
   }
   .item:hover .tools,
-  .item:focus-within .tools {
+  .item:focus-within .tools,
+  .tools:has(:global([aria-expanded="true"])) {
     display: block;
   }
   .tools :global(.icon) {

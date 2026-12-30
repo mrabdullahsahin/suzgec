@@ -66,7 +66,8 @@
     font-weight: 650;
   }
   .body {
-    flex: 1;
+    /* Taban 0 olursa WebKit yüksekliği belirsiz pencerede gövdeyi sıfıra indirir. */
+    flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
     padding: 8px 20px 20px;

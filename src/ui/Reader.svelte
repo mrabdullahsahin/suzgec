@@ -222,11 +222,11 @@
     letter-spacing: -0.015em;
     text-wrap: balance;
   }
-  h1 a {
+  article h1 a {
     color: inherit;
     text-decoration: none;
   }
-  h1 a:hover {
+  article h1 a:hover {
     text-decoration: underline;
     text-decoration-thickness: 2px;
     text-underline-offset: 0.14em;

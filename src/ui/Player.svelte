@@ -26,7 +26,7 @@
     if (!audio || (!force && Math.abs(now - saved) < 10)) return;
     saved = now;
     // Sona gelindiyse bir dahaki sefere baştan başlasın.
-    const pos = total && now > total - 20 ? 0 : now;
+    const pos = audio.ended || (total > 60 && now > total - 20) ? 0 : now;
     if (app.entry?.id === entry.id) app.entry.playPos = pos;
     api.playPos(entry.id, pos).catch(() => {});
   }

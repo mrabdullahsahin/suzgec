@@ -83,8 +83,10 @@
     padding: 4px 24px 40px;
   }
   .group {
-    break-inside: avoid;
-    margin-bottom: 28px;
+    /* inline-block: WebKit üstteki kutunun boşluğunu sonraki sütunun başına taşımasın. */
+    display: inline-block;
+    width: 100%;
+    padding-bottom: 28px;
   }
   h2 {
     display: flex;

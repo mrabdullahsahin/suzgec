@@ -26,10 +26,11 @@
 
       <section>
         <h3>{t("st_daily")}</h3>
+        <p class="hint peak">{t("items", { n: peak })}</p>
         <div class="bars" role="img" aria-label="{t('st_daily')}: {s.daily.join(', ')}">
           {#each s.daily as n, i (i)}<div title="{dayName(i)}: {t('items', { n })}"><span style:height="{(n / peak) * 100}%"></span></div>{/each}
         </div>
-        <div class="axis hint"><span>{dayName(0)}</span><span>{t("items", { n: peak })}</span><span>{dayName(29)}</span></div>
+        <div class="axis hint"><span>{dayName(0)}</span><span>{dayName(29)}</span></div>
       </section>
 
       <section>
@@ -83,7 +84,8 @@
     align-items: flex-end;
     gap: 3px;
     height: 110px;
-    margin-top: 12px;
+    margin-top: 2px;
+    border-top: 1px dashed var(--line);
     border-bottom: 1px solid var(--line);
   }
   .bars div {
@@ -99,6 +101,9 @@
   }
   .bars div:hover span {
     background: var(--drop);
+  }
+  .peak {
+    margin-top: 10px;
   }
   .axis {
     display: flex;
