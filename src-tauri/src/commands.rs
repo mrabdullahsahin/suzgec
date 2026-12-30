@@ -74,7 +74,9 @@ pub fn ready(app: AppHandle, st: S) {
         let ok = Settings::load(&st.engine.db().read()).and_then(|s| s.save(&st.engine.db().write())).is_ok();
         std::process::exit(i32::from(!ok));
     }
-    tray::show(&app);
+    if !std::env::args().any(|a| a == "--hidden") {
+        tray::show(&app);
+    }
 }
 
 #[tauri::command(async)]

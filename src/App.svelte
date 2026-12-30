@@ -41,7 +41,16 @@
     app
       .start()
       .catch((e) => (failed = String((e as { detail?: string })?.detail ?? e)))
-      .finally(() => requestAnimationFrame(() => api.ready()));
+      .finally(() => {
+        // Pencere boyanınca görünsün; ama macOS gizli pencerede kare çizmez, o yüzden zamanlayıcı da yarışır.
+        let sent = false;
+        const ready = () => {
+          if (!sent) void api.ready();
+          sent = true;
+        };
+        requestAnimationFrame(ready);
+        setTimeout(ready, 100);
+      });
     return () => {
       n.removeEventListener("change", sync);
       d.removeEventListener("change", sync);
