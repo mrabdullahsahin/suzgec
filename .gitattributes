@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.png binary
+*.webp binary
+*.woff2 binary
+*.wasm binary
+*.ico binary
+*.icns binary
+THIRD_PARTY_NOTICES.md linguist-generated=true

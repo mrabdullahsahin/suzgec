@@ -2,6 +2,7 @@
   "name": "suzgec",
   "private": true,
   "version": "1.0.0",
+  "license": "SEE LICENSE IN LICENSE.md",
   "type": "module",
   "scripts": {
     "dev": "tauri dev",
@@ -12,6 +13,7 @@
     "test": "vitest run",
     "test:scripts": "node --test scripts/*.test.mjs site/*.test.mjs",
     "test:e2e": "node --test --test-concurrency=1 --test-reporter=spec e2e/app.test.mjs",
+    "notices": "node scripts/notices.mjs",
     "tauri": "tauri"
   },
   "dependencies": {

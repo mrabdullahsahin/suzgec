@@ -62,6 +62,11 @@
         "desktopTemplate": "linux/suzgec.desktop"
       },
       "appimage": { "bundleMediaFramework": true }
+    },
+    "resources": {
+      "../LICENSE.md": "legal/LICENSE.md",
+      "../NOTICE": "legal/NOTICE",
+      "../THIRD_PARTY_NOTICES.md": "legal/THIRD_PARTY_NOTICES.md"
     }
   }
 }

@@ -7,6 +7,7 @@ version = "1.0.0"
 edition = "2021"
 authors = ["Abdullah Sahin"]
 repository = "https://github.com/mrabdullahsahin/suzgec"
+license-file = "LICENSE.md"
 rust-version = "1.92"
 
 # Eklenti yorumlayıcısı iyileştirmesiz derlenince yakıt sınırını tüketen test tek başına bir dakikaya yaklaşıyor.
