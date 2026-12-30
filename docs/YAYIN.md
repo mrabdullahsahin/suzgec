@@ -15,6 +15,7 @@ Etiketi elle atmak gerekmez.
 ```bash
 node scripts/version.mjs set 1.1.0     # Cargo.toml ve package.json
 # CHANGELOG.md'ye "## 1.1.0" başlığı ekle; içeriği sürüm notu olur
+npm run notices                        # bağımlılıklar değiştiyse; cargo-about ister
 cargo check && git commit -am "chore(release): 1.1.0"
 git switch main && git merge --ff-only dev && git push
 ```
