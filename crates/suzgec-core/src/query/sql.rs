@@ -18,7 +18,7 @@ pub struct Compiled {
 }
 
 pub fn compile(input: &str, saved: SavedLookup) -> Result<Compiled> {
-    let mut c = Ctx { out: Compiled::default(), saved, stack: Vec::new() };
+    let mut c = Ctx { out: Compiled::default(), saved, stack: Vec::new(), terms: 0 };
     match parse(input)? {
         Some(e) => c.expr(&e)?,
         None => c.out.sql.push('1'),
@@ -30,7 +30,11 @@ struct Ctx<'a> {
     out: Compiled,
     saved: SavedLookup<'a>,
     stack: Vec<String>,
+    terms: usize,
 }
+
+/// Birbirine başvuran kayıtlı aramalar katlanarak büyüyebilir.
+const MAX_TERMS: usize = 500;
 
 impl Ctx<'_> {
     fn push(&mut self, sql: &str) {
@@ -80,6 +84,10 @@ impl Ctx<'_> {
     }
 
     fn term(&mut self, t: &Term) -> Result<()> {
+        self.terms += 1;
+        if self.terms > MAX_TERMS {
+            return Err(Error::Query { pos: 0, message: "tooComplex".into() });
+        }
         match t {
             Term::Text(f, p) => self.text(*f, p),
             Term::Tag(p) => {

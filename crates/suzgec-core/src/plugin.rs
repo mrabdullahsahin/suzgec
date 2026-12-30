@@ -105,7 +105,7 @@ impl Plugin {
         if !self.handles(hook) {
             return Ok(None);
         }
-        let limits = StoreLimitsBuilder::new().memory_size(MEMORY).instances(1).memories(1).tables(4).build();
+        let limits = StoreLimitsBuilder::new().memory_size(MEMORY).instances(1).memories(1).tables(4).table_elements(100_000).build();
         let mut store: Store<StoreLimits> = Store::new(&self.engine, limits);
         store.limiter(|l| l);
         store.set_fuel(FUEL).map_err(err)?;

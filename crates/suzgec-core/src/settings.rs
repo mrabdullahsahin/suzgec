@@ -39,6 +39,8 @@ pub struct ShareTarget {
     pub url: String,
 }
 
+const MIN_KEY: usize = 16;
+
 impl Default for Settings {
     fn default() -> Self {
         let share = [
@@ -78,10 +80,16 @@ impl Default for Settings {
 
 impl Settings {
     pub fn load(c: &Connection) -> Result<Self> {
-        Ok(store::get_setting(c, "app")?.unwrap_or_default())
+        let mut s: Settings = store::get_setting(c, "app")?.unwrap_or_default();
+        // Yedekten gelen ayarlar kayıt süzgecinden geçmemiş olabilir.
+        s.normalize();
+        if s.feed_server_key.len() < MIN_KEY {
+            s.feed_server = false;
+        }
+        Ok(s)
     }
 
-    pub fn save(mut self, c: &Connection) -> Result<Self> {
+    fn normalize(&mut self) {
         self.font_size = self.font_size.clamp(12, 28);
         self.reader_width = self.reader_width.clamp(45, 110);
         self.refresh_min = self.refresh_min.map(|m| m.clamp(5, 7 * 24 * 60));
@@ -90,7 +98,11 @@ impl Settings {
         self.playback_rate = self.playback_rate.clamp(0.5, 3.0);
         self.feed_server_port = self.feed_server_port.max(1024);
         self.share.retain(|s| !s.name.trim().is_empty() && (s.url.starts_with("https://") || s.url.starts_with("http://") || s.url.starts_with("mailto:")));
-        if self.feed_server_key.len() < 16 {
+    }
+
+    pub fn save(mut self, c: &Connection) -> Result<Self> {
+        self.normalize();
+        if self.feed_server_key.len() < MIN_KEY {
             self.feed_server_key = crate::random_token(24);
         }
         store::set_setting(c, "app", &self)?;

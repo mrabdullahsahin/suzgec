@@ -339,6 +339,7 @@ const de: Record<keyof typeof tr, string> = {
   q_tooDeep: "Zu viele verschachtelte Klammern",
   q_queryTooLong: "Die Suche ist zu lang",
   q_unknownSearch: "Es gibt keine gespeicherte Suche mit diesem Namen",
+  q_tooComplex: "Die Suche ist zu lang; verwende weniger Bedingungen",
   q_circularSearch: "Die gespeicherte Suche verweist auf sich selbst",
 };
 export default de;

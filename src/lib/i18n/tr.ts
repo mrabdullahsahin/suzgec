@@ -337,5 +337,6 @@ export default {
   q_tooDeep: "Çok fazla iç içe parantez",
   q_queryTooLong: "Arama çok uzun",
   q_unknownSearch: "Böyle bir kayıtlı arama yok",
+  q_tooComplex: "Sorgu çok uzun; daha az koşul kullan",
   q_circularSearch: "Kayıtlı arama kendine başvuruyor",
 };

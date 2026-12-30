@@ -339,6 +339,7 @@ const en: Record<keyof typeof tr, string> = {
   q_tooDeep: "Too many nested parentheses",
   q_queryTooLong: "The search is too long",
   q_unknownSearch: "There's no saved search with that name",
+  q_tooComplex: "The query is too long; use fewer conditions",
   q_circularSearch: "The saved search refers to itself",
 };
 export default en;
