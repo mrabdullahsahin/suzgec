@@ -15,6 +15,8 @@ const save = (patch) => d.runAsync(async (p) => {
 }, patch);
 const nav = async (name) => {
   await d.run((n) => [...document.querySelectorAll("nav .main")].find((b) => b.innerText.includes(n))?.click(), name);
+  // Eski liste ekrandayken basılan tuş yanlış satırı seçmesin.
+  await d.until(`${name} listesi`, () => d.run((n) => document.querySelector("section h1")?.innerText.includes(n) && !document.querySelector("section [aria-busy=true]"), name));
 };
 const goAll = async () => {
   await d.run(() => document.querySelector("nav .main").click());

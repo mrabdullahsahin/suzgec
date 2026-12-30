@@ -216,7 +216,7 @@
       {/if}
     </div>
   {:else}
-    <div bind:this={box} bind:clientHeight={height} class="scroll" {onscroll} role="listbox" aria-label={app.title} tabindex="-1">
+    <div bind:this={box} bind:clientHeight={height} class="scroll" {onscroll} role="listbox" aria-label={app.title} aria-busy={app.loading} tabindex="-1">
       <div style:height="{win.total}px">
         <div style:transform="translateY({win.offset}px)">
           {#each visible as { r, n } (r.id)}
