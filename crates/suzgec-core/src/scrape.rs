@@ -74,6 +74,10 @@ fn build(r: Raw, base: &Url) -> Option<ParsedEntry> {
         content,
         ..Default::default()
     };
+    // href="#" sayfanın kendisidir; kimlik sayılırsa bütün liste tek kayda çöker.
+    if e.link.split('#').next() == base.as_str().split('#').next() {
+        e.guid = format!("sha256:{}", feed::hash(&[&e.title]));
+    }
     ensure_guid(&mut e);
     Some(e)
 }

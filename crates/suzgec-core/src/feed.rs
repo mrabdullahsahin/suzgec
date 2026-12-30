@@ -94,9 +94,12 @@ fn fix_entities(text: &str) -> String {
         };
         out.push_str(&ENT.replace_all(plain, |c: &regex::Captures| {
             let (name, semi) = (&c[1], &c[2]);
-            let ok = !semi.is_empty() && (matches!(name, "amp" | "lt" | "gt" | "quot" | "apos") || (name.starts_with('#') && name.len() > 1));
+            let ok = !semi.is_empty() && (matches!(name, "amp" | "lt" | "gt" | "quot" | "apos") || numeric(name) == Some(true));
             if ok {
                 return c[0].to_owned();
+            }
+            if !semi.is_empty() && numeric(name) == Some(false) {
+                return String::new();
             }
             if !semi.is_empty() && !name.is_empty() {
                 let decoded = html_to_text(&c[0]);
@@ -115,6 +118,16 @@ fn fix_entities(text: &str) -> String {
     }
 }
 
+/// `#8230` / `#x2026`: XML'in kabul ettiği bir karakter mi? Sayısal değilse `None`.
+fn numeric(name: &str) -> Option<bool> {
+    let n = name.strip_prefix('#')?;
+    let v = match n.strip_prefix(['x', 'X']) {
+        Some(h) => u32::from_str_radix(h, 16).ok()?,
+        None => n.parse().ok()?,
+    };
+    Some(char::from_u32(v).is_some_and(|c| matches!(c, '\t' | '\n' | '\r') || (c >= ' ' && !matches!(c, '\u{fffe}' | '\u{ffff}'))))
+}
+
 fn convert(f: fr::Feed, url: &str) -> ParsedFeed {
     let site = f
         .links
@@ -128,7 +141,7 @@ fn convert(f: fr::Feed, url: &str) -> ParsedFeed {
         description: f.description.map(|t| plain(&t)).unwrap_or_default(),
         icon: f.icon.or(f.logo).map(|i| i.uri).filter(|u| u.starts_with("http")),
         ttl_min: f.ttl.map(i64::from),
-        entries: f.entries.into_iter().map(|e| entry(e, if site.is_empty() { url } else { &site })).collect(),
+        entries: distinct(f.entries.into_iter().map(|e| entry(e, if site.is_empty() { url } else { &site })).collect()),
         site_url: site,
     }
 }
@@ -202,6 +215,22 @@ pub fn ensure_guid(e: &mut ParsedEntry) {
     } else {
         format!("sha256:{}", hash(&[&e.title, if e.title.is_empty() { &e.content } else { "" }]))
     };
+}
+
+/// Bazı kaynaklar bütün kayıtlara aynı kimliği ya da bağlantıyı verir (deprem listesi gibi);
+/// bunlar tek kayda çökmesin diye yinelenen kimliklere başlığın özeti eklenir.
+fn distinct(mut entries: Vec<ParsedEntry>) -> Vec<ParsedEntry> {
+    let mut seen = std::collections::HashMap::<String, usize>::new();
+    for e in &entries {
+        *seen.entry(e.guid.clone()).or_default() += 1;
+    }
+    for e in entries.iter_mut().filter(|e| seen[&e.guid] > 1) {
+        let h = hash(&[if e.title.is_empty() { &e.content } else { &e.title }]);
+        e.guid = format!("{}#{h}", e.guid);
+    }
+    let mut once = std::collections::HashSet::new();
+    entries.retain(|e| once.insert(e.guid.clone()));
+    entries
 }
 
 pub fn hash(parts: &[&str]) -> String {
@@ -284,19 +313,21 @@ pub fn parse_date(input: &str) -> Option<i64> {
             return Some(n);
         }
     }
-    for f in ["%Y-%m-%dT%H:%M:%S%.f%z", "%Y-%m-%d %H:%M:%S %z", "%Y-%m-%dT%H:%M%:z", "%a, %d %b %Y %H:%M:%S %z", "%d %b %Y %H:%M:%S %z"] {
+    for f in ["%Y-%m-%dT%H:%M:%S%.f%#z", "%Y-%m-%d %H:%M:%S%.f%#z", "%Y-%m-%d %H:%M:%S%.f %#z", "%Y-%m-%dT%H:%M%#z"] {
         if let Ok(t) = DateTime::<FixedOffset>::parse_from_str(&s, f) {
             return Some(t.timestamp());
         }
     }
-    let norm = normalize_months(&s);
-    let local = |t: NaiveDateTime| Local.from_local_datetime(&t).earliest().map(|t| t.timestamp());
-    for f in ["%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M", "%d.%m.%Y %H:%M:%S", "%d.%m.%Y %H:%M", "%d/%m/%Y %H:%M", "%d %m %Y %H:%M:%S", "%d %m %Y %H:%M", "%m %d %Y %H:%M"] {
+    if let Some(t) = named_month(&s) {
+        return Some(t);
+    }
+    let norm = s.replace(',', "").replace(" - ", " ");
+    for f in ["%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%d %H:%M:%S%.f", "%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M", "%d.%m.%Y %H:%M:%S", "%d.%m.%Y %H:%M", "%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M"] {
         if let Ok(t) = NaiveDateTime::parse_from_str(&norm, f) {
             return local(t);
         }
     }
-    for f in ["%Y-%m-%d", "%Y/%m/%d", "%d.%m.%Y", "%d/%m/%Y", "%d-%m-%Y", "%d %m %Y", "%m %d %Y"] {
+    for f in ["%Y-%m-%d", "%Y/%m/%d", "%d.%m.%Y", "%d/%m/%Y", "%d-%m-%Y"] {
         if let Ok(d) = NaiveDate::parse_from_str(&norm, f) {
             return local(d.and_hms_opt(0, 0, 0)?);
         }
@@ -304,37 +335,97 @@ pub fn parse_date(input: &str) -> Option<i64> {
     None
 }
 
-/// "30 Aralık 2026 Çarşamba, 14:05" -> "30 12 2026 14:05"
-fn normalize_months(s: &str) -> String {
+fn local(t: NaiveDateTime) -> Option<i64> {
+    Local.from_local_datetime(&t).earliest().map(|t| t.timestamp())
+}
+
+/// Ay adı içeren yazımlar: "30 Aralık 2026 Çarşamba, 14:05", "December 5, 2026",
+/// "Çar, 30 Ara 2026 10:00:00 +0300". Gün adı doğrulanmaz; kaynaklar sık sık yanlış yazar.
+fn named_month(s: &str) -> Option<i64> {
     const MONTHS: [&[&str]; 12] = [
         &["ocak", "oca", "january", "jan"], &["subat", "sub", "february", "feb"], &["mart", "mar", "march"],
         &["nisan", "nis", "april", "apr"], &["mayis", "may"], &["haziran", "haz", "june", "jun"],
         &["temmuz", "tem", "july", "jul"], &["agustos", "agu", "august", "aug"], &["eylul", "eyl", "september", "sep", "sept"],
         &["ekim", "eki", "october", "oct"], &["kasim", "kas", "november", "nov"], &["aralik", "ara", "december", "dec"],
     ];
-    let mut month_seen = false;
-    let words: Vec<String> = s
-        .split([' ', ','])
-        .filter(|w| !w.is_empty())
-        .filter_map(|w| {
-            let f = crate::text::fold(w.trim_end_matches('.'));
-            if f.chars().any(|c| c.is_ascii_digit()) {
-                // "30th", "1st"
-                let n = f.trim_end_matches(|c: char| c.is_alphabetic());
-                return Some(if n.chars().all(|c| c.is_ascii_digit()) { n.to_owned() } else { w.to_owned() });
+    let (mut month, mut nums, mut time, mut offset, mut pm) = (None, Vec::<(usize, i32)>::new(), None, None, None);
+    let words = s.split([' ', ',']).flat_map(|w| {
+        // "30-Dec-2026" bölünür, "GMT-5" ve "-0500" bölünmez.
+        let dashed = w.starts_with(|c: char| c.is_ascii_digit()) && w.contains(char::is_alphabetic) && !w.contains(':');
+        if dashed { w.split('-').collect::<Vec<_>>() } else { vec![w] }
+    });
+    for w in words.filter(|w| !w.is_empty()) {
+        let f = crate::text::fold(w.trim_end_matches('.'));
+        if let Some(m) = MONTHS.iter().position(|names| names.contains(&f.as_str())) {
+            month = month.or(Some(m as u32 + 1));
+        } else if w.contains(':') && w.starts_with(|c: char| c.is_ascii_digit()) {
+            let end = f.find(|c: char| !matches!(c, '0'..='9' | ':' | '.')).unwrap_or(f.len());
+            let mut p = f[..end].split(':').map(|x| x.split('.').next().unwrap_or("").parse::<i64>());
+            time = Some((p.next()?.ok()?, p.next()?.ok()?, p.next().transpose().ok()?.unwrap_or(0)));
+            match &f[end..] {
+                "" => {}
+                "am" => pm = Some(false),
+                "pm" => pm = Some(true),
+                z => offset = zone(z),
             }
-            if let Some(m) = MONTHS.iter().position(|names| names.contains(&f.as_str())) {
-                month_seen = true;
-                return Some(format!("{:02}", m + 1));
+        } else if matches!(f.as_str(), "am" | "pm") {
+            pm = Some(f == "pm");
+        } else if let Some(z) = zone(&f).filter(|_| time.is_some()) {
+            offset = Some(z);
+        } else {
+            // "30th", "1st"
+            let n = f.trim_end_matches(|c: char| c.is_alphabetic());
+            if !n.is_empty() && n.len() <= 4 && n.bytes().all(|b| b.is_ascii_digit()) {
+                nums.push((n.len(), n.parse().ok()?));
             }
-            None // gün adı, "saat", "at", "-" gibi sözcükler
-        })
-        .collect();
-    if month_seen {
-        words.join(" ")
-    } else {
-        s.replace(',', "").replace(" - ", " ")
+        }
     }
+    let month = month?;
+    let yi = nums.iter().position(|(len, _)| *len == 4).or((nums.len() == 2).then_some(1))?;
+    let (len, year) = nums.remove(yi);
+    let year = if len == 4 { year } else { 2000 + year };
+    let day = nums.first()?.1 as u32;
+    let (mut h, m, sec) = time.unwrap_or((0, 0, 0));
+    match pm {
+        Some(true) if h < 12 => h += 12,
+        Some(false) if h == 12 => h = 0,
+        _ => {}
+    }
+    if !(0..=24).contains(&h) || !(0..60).contains(&m) || !(0..=60).contains(&sec) {
+        return None;
+    }
+    // 24:00 ertesi günün başıdır; toplama bunu kendiliğinden verir.
+    let at = NaiveDate::from_ymd_opt(year, month, day)?.and_hms_opt(0, 0, 0)? + chrono::Duration::seconds(h * 3600 + m * 60 + sec);
+    match offset {
+        Some(o) => Some(at.and_utc().timestamp() - o),
+        None => local(at),
+    }
+}
+
+/// Saat dilimi, saniye olarak. Anlamı ülkeye göre değişen kısaltmalar (IST gibi) bilinmez sayılır.
+fn zone(s: &str) -> Option<i64> {
+    let s = s.trim_matches(['(', ')']);
+    let hours = match s {
+        "z" | "ut" | "utc" | "gmt" => 0,
+        "est" => -5, "edt" => -4, "cst" => -6, "cdt" => -5, "mst" => -7, "mdt" => -6, "pst" => -8, "pdt" => -7,
+        "bst" | "cet" => 1, "cest" | "eet" => 2, "eest" | "trt" | "msk" => 3, "jst" => 9,
+        _ => {
+            let num = s.strip_prefix("gmt").or(s.strip_prefix("utc")).unwrap_or(s);
+            let sign = match num.as_bytes().first()? {
+                b'+' => 1,
+                b'-' => -1,
+                _ => return None,
+            };
+            let d: String = num[1..].chars().filter(|c| *c != ':').collect();
+            if d.is_empty() || d.len() > 4 || !d.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            let n: i64 = d.parse().ok()?;
+            let (h, m) = if d.len() > 2 { (n / 100, n % 100) } else { (n, 0) };
+            return (h <= 14 && m < 60).then_some(sign * (h * 3600 + m * 60));
+        }
+    };
+    Some(hours * 3600)
 }
 
 #[cfg(test)]
