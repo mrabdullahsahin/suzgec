@@ -33,9 +33,10 @@ jobs:
       - name: Sürüm bilgisini sayfaya yaz
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api "repos/$GITHUB_REPOSITORY/releases/latest" > site/public/release.json || echo '{}' > site/public/release.json
+        run: gh api "repos/$GITHUB_REPOSITORY/releases/latest" > release.json || rm -f release.json
+      - run: node site/build.mjs release.json
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
-        with: { path: site/public }
+        with: { path: site/dist }
       - id: deployment
         uses: actions/deploy-pages@v5

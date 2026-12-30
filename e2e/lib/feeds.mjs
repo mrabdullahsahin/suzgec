@@ -73,8 +73,51 @@ export const FEEDS = {
   },
 };
 
-export function feedXml(base, key, now = Date.now()) {
-  const f = FEEDS[key];
+/** Tanıtım sayfasının İngilizce görüntüleri için aynı kaynakların İngilizcesi. */
+export const FEEDS_EN = {
+  kiyi: {
+    ...FEEDS.kiyi,
+    title: "Coast Post",
+    items: [
+      ["Morning ferry to leave ten minutes early from tomorrow", 0.4, "vapur", ["Transport"], para("With schools back and queues growing, the pier has moved its first sailing to 6:50. Return times stay the same.", "The change follows last month's passenger count, which found that a third of the first boat's riders were missing their connecting bus.")],
+      ["Harbour repairs pushed back to spring", 5, "liman", ["Council"], para("The tender for the cracked breakwater closed without a winner for the second time.")],
+      ["Storm warning for the weekend", 9, "bulut", ["Weather"], para("Winds are expected to reach 70 kilometres an hour on Saturday afternoon.")],
+      ["Sponsored: second winter tyre at half price", 11, null, ["Ad"], para("This is promotional content.")],
+      ["The old cinema is raising its curtain again", 27, null, ["Culture"], para("Closed for eleven years, the hall will show two films a month.")],
+    ],
+  },
+  uzay: {
+    ...FEEDS.uzay,
+    title: "Deep Space Log",
+    items: [
+      ["New moon found in the shadow of a ringed planet", 1.6, "gezegen", ["Astronomy"], para("Three nights of observation picked out a body about four kilometres across at the ring's outer edge.")],
+      ["How do you clean a telescope mirror?", 14, null, ["Observatory"], para("Short answer: as rarely as you can. The long answer involves dry ice.")],
+      ["Light pollution map gets an update", 31, null, ["Astronomy"], para("The map now has 214 more measuring points.")],
+    ],
+  },
+  satir: {
+    ...FEEDS.satir,
+    title: "Between Lines",
+    items: [
+      ["Keeping error types simple in Rust", 2.8, "kod", ["Rust", "Software"], para("A separate error type for every module looks tidy in the first week. By the third month, conversion code is all you write.") + '<pre><code class="language-rust">#[derive(Debug, thiserror::Error)]\npub enum Error {\n    #[error("server returned {0}")]\n    Http(u16),\n    #[error(transparent)]\n    Io(#[from] std::io::Error),\n}</code></pre>' + para("One type with a handful of variants is enough for most applications.")],
+      ["Full-text search with SQLite: prefixes and their price", 20, null, ["SQLite", "Software"], para("A prefix index speeds up search and grows the file. We measured both.")],
+      ["Why small tools are worth writing", 52, null, ["Software"], para("A tool finished in one evening can save five minutes a day for a year.")],
+    ],
+  },
+  mutfak: {
+    ...FEEDS.mutfak,
+    title: "Kitchen Notes",
+    items: [
+      ["Sourdough rewards a second day of patience", 3.5, "ekmek", ["Bread", "Recipe"], para("Another night in the fridge darkens the crust and keeps the inside moist.")],
+      ["Three notes on chestnut soup", 26, null, ["Recipe"], para("Boil the chestnuts and the soup turns sweet; roast them and it deepens.")],
+    ],
+  },
+  vapur: { ...FEEDS.vapur, title: "Ferry Talks", items: [["Episode 42: The lighthouse keeper's notebook", 7, "liman", ["Interview"], para("Thirty-four years in one lighthouse, told through weather logs."), { sec: 2538 }]] },
+  atolye: { ...FEEDS.atolye, title: "Wood Workshop", items: [["A side table with no nails, start to finish", 6, "ahsap", [], "Made from beech without a single nail.", { video: "Szgc_Atolye" }]] },
+};
+
+export function feedXml(base, key, now = Date.now(), set = FEEDS) {
+  const f = set[key];
   const at = (h) => new Date(now - h * HOUR);
   if (f.youtube) {
     const items = f.items.map(([t, h, img, , body, x]) => `<entry><id>yt:video:${x.video}</id><title>${esc(t)}</title><link rel="alternate" href="https://www.youtube.com/watch?v=${x.video}"/><author><name>${esc(f.title)}</name></author><published>${at(h).toISOString()}</published><media:group><media:thumbnail url="${base}/img/${img}.svg" width="480" height="360"/><media:description>${esc(body)}</media:description></media:group></entry>`);
@@ -109,7 +152,8 @@ function wav(sec = 20, rate = 8000) {
 
 const LONG = "Bu paragraf, tam metin çıkarma işleminin makale gövdesini tanıyabilmesi için yeterince uzun tutuldu; içinde virgül, nokta ve sıradan cümleler var. ".repeat(4);
 
-export async function serve() {
+export async function serve(lang = "tr") {
+  const set = lang === "en" ? FEEDS_EN : FEEDS;
   const state = { hits: {}, extra: {} };
   const server = createServer((req, res) => {
     const url = new URL(req.url, "http://x");
@@ -122,7 +166,7 @@ export async function serve() {
     };
     let m;
     if ((m = p.match(/^\/(\w+)\/feed\.xml$/)) && FEEDS[m[1]]) {
-      let xml = feedXml(base, m[1]);
+      let xml = feedXml(base, m[1], Date.now(), set);
       if (state.extra[m[1]]) xml = xml.replace("<item>", `${state.extra[m[1]]}<item>`);
       return send("application/rss+xml", xml);
     }
@@ -140,8 +184,9 @@ export async function serve() {
     }
     // RSS sunmayan site: görsel seçici bununla denenir.
     if (p === "/duyurular") {
-      const li = ["Kütüphane pazar günleri de açık", "Su kesintisi programı yayımlandı", "Gönüllü ağaç dikimi cumartesi", "Pazar yeri iki sokak yukarı taşındı", "Gece otobüslerine iki yeni durak"];
-      return send("text/html; charset=utf-8", `<!doctype html><html><head><title>Mahalle Duyuruları</title><style>body{font:16px/1.5 Georgia,serif;margin:0;color:#222}nav{background:#26433a;padding:14px 28px}nav a{color:#fff;margin-right:22px;text-decoration:none}main{padding:18px 28px;max-width:640px}.duyuru{padding:14px 0;border-bottom:1px solid #ccc}.duyuru h2{margin:0;font-size:20px}.duyuru a{color:#26433a}.tarih{color:#666;font-size:14px}</style><script>document.title="BETIK CALISTI"</script></head><body><nav><a href="/">Ana sayfa</a><a href="/iletisim">İletişim</a><a href="/hakkinda">Hakkında</a></nav><main><h1>Duyurular</h1>${li.map((t, i) => `<div class="duyuru"><h2><a href="/duyuru/${i}">${t}</a></h2><span class="tarih">${28 - i} Aralık 2026</span><p class="ozet">Ayrıntılar için duyurunun tamamını okuyabilirsiniz.</p></div>`).join("")}</main></body></html>`);
+      const en = lang === "en";
+      const li = en ? ["Library now open on Sundays", "Water outage schedule published", "Volunteer tree planting on Saturday", "Market moves two streets uphill", "Night buses get two new stops"] : ["Kütüphane pazar günleri de açık", "Su kesintisi programı yayımlandı", "Gönüllü ağaç dikimi cumartesi", "Pazar yeri iki sokak yukarı taşındı", "Gece otobüslerine iki yeni durak"];
+      return send("text/html; charset=utf-8", `<!doctype html><html><head><title>${en ? "Town Notices" : "Mahalle Duyuruları"}</title><style>body{font:16px/1.5 Georgia,serif;margin:0;color:#222}nav{background:#26433a;padding:14px 28px}nav a{color:#fff;margin-right:22px;text-decoration:none}main{padding:18px 28px;max-width:640px}.duyuru{padding:14px 0;border-bottom:1px solid #ccc}.duyuru h2{margin:0;font-size:20px}.duyuru a{color:#26433a}.tarih{color:#666;font-size:14px}</style><script>document.title="BETIK CALISTI"</script></head><body><nav>${(en ? ["Home", "Contact", "About"] : ["Ana sayfa", "İletişim", "Hakkında"]).map((x) => `<a href="/x">${x}</a>`).join("")}</nav><main><h1>${en ? "Notices" : "Duyurular"}</h1>${li.map((t, i) => `<div class="duyuru"><h2><a href="/duyuru/${i}">${t}</a></h2><span class="tarih">${28 - i} ${en ? "December" : "Aralık"} 2026</span><p class="ozet">${en ? "Read the full notice for details." : "Ayrıntılar için duyurunun tamamını okuyabilirsiniz."}</p></div>`).join("")}</main></body></html>`);
     }
     if (p === "/kotu.xml") {
       const kotu = `<script>window.__pwned=1</script><img src=x onerror="window.__pwned=2"><a href="javascript:window.__pwned=3">tıkla</a><svg onload="window.__pwned=4"></svg><iframe srcdoc="<script>parent.__pwned=5</script>"></iframe><p id="guvenli">güvenli metin</p><a id="dis" href="https://ornek.invalid/x">dış</a>`;
