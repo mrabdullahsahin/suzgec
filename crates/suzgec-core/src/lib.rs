@@ -1,13 +1,17 @@
 //! Süzgeç'in arayüzden bağımsız çekirdeği.
 
+pub mod backup;
 pub mod db;
 pub mod error;
+pub mod export;
 pub mod feed;
 pub mod model;
 pub mod net;
+pub mod opml;
 pub mod query;
 pub mod sanitize;
 pub mod settings;
+pub mod stats;
 pub mod store;
 pub mod text;
 pub mod youtube;
