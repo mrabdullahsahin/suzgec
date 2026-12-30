@@ -2,8 +2,10 @@ use std::sync::Arc;
 use suzgec_core::{db::Db, discover::discover, model::*, now, plugin, server, store, Engine, Error};
 use wiremock::{matchers::*, Mock, MockServer, ResponseTemplate};
 
+// Site adresi bilerek noktasız: istemci ağa çıkmadan reddeder. Gerçek bir alan adı olsa simge araması
+// internete çıkar ve yanıt vermeyen ağlarda testler dakikalarca bekler.
 fn feed(items: &str) -> String {
-    format!("<rss version=\"2.0\"><channel><title>Sunucu</title><link>https://ornek.com/</link>{items}</channel></rss>")
+    format!("<rss version=\"2.0\"><channel><title>Sunucu</title><link>https://ornek/</link>{items}</channel></rss>")
 }
 fn item(n: u32) -> String {
     format!("<item><title>Haber {n}</title><guid>{n}</guid><link>https://ornek.com/{n}</link></item>")

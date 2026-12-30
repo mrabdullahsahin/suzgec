@@ -145,6 +145,8 @@ mod tests {
         assert_eq!(p.active, id);
         let main = p.switch("main").unwrap();
         assert_eq!(main.read().query_row("SELECT count(*) FROM labels", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+        // Aşağıda silinen profil bu olabilir; Windows açık dosyayı sildirmez.
+        drop(main);
         // Bozuk liste dosyası veriyi görünmez yapmaz.
         std::fs::write(d.path().join("profiles.json"), "{bozuk").unwrap();
         let mut p = Profiles::load(d.path(), "Kişisel").unwrap();

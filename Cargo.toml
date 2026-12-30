@@ -9,6 +9,13 @@ authors = ["Abdullah Sahin"]
 repository = "https://github.com/mrabdullahsahin/suzgec"
 rust-version = "1.92"
 
+# Eklenti yorumlayıcısı iyileştirmesiz derlenince yakıt sınırını tüketen test tek başına bir dakikaya yaklaşıyor.
+[profile.dev.package]
+wasmi = { opt-level = 3 }
+wasmi_collections = { opt-level = 3 }
+wasmi_core = { opt-level = 3 }
+wasmi_ir = { opt-level = 3 }
+
 [profile.release]
 codegen-units = 1
 lto = "thin"
