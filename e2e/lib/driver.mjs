@@ -12,7 +12,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function launch({ dataDir } = {}) {
   const dir = dataDir ?? mkdtempSync(join(tmpdir(), "suzgec-e2e-"));
-  const port = 4600 + Math.floor(Math.random() * 300) * 2;
+  // 4400-4999: fetch'in "bad port" diye reddettiği portlar (5060, 6000 gibi) bu aralıkta yok.
+  const port = 4400 + Math.floor(Math.random() * 300) * 2;
   const env = { ...process.env, SUZGEC_DATA_DIR: dir, SUZGEC_NO_BACKGROUND: "1", WEBKIT_DISABLE_DMABUF_RENDERER: "1", no_proxy: "localhost,127.0.0.1", NO_PROXY: "localhost,127.0.0.1" };
   const drv = spawn(DRIVER, ["--port", String(port), "--native-port", String(port + 1)], { env, stdio: process.env.DEBUG ? "inherit" : "ignore" });
   const base = `http://127.0.0.1:${port}`;
