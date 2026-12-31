@@ -28,7 +28,8 @@ before(async () => {
   d = await launch();
   await save({ lang: "tr", theme: "emaye", closeToTray: false, checkUpdates: false });
   // WebKit yerel deposu çalıştırmalar arasında paylaşılıyor; önceki turun görünümü kalmasın.
-  await d.run(() => (localStorage.clear(), location.reload()));
+  await d.run(() => localStorage.clear());
+  await d.reload();
   await d.waitText("section h1", "Tüm haberler");
 });
 after(async () => {
@@ -318,7 +319,7 @@ describe("görünüm ve ayarlar", () => {
   test("görseller kapatılınca ağdan istenmez, tıklanınca yüklenir", async () => {
     await d.key("\uE00C");
     await save({ loadImages: false });
-    await d.run(() => location.reload());
+    await d.reload();
     await d.waitText("section h1", "Tüm haberler");
     f.state.hits = {};
     await nav("Mutfak");
@@ -355,7 +356,7 @@ describe("görünüm ve ayarlar", () => {
     await d.until("özel renk", () => d.run(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() === "rgb(1,2,3)"));
     assert.equal(await d.run(() => window.__pwned ?? null), null);
     await save({ lang: "tr", theme: "emaye", customCss: "" });
-    await d.run(() => location.reload());
+    await d.reload();
     await d.waitText("section h1", "Tüm haberler");
   });
 
@@ -376,7 +377,7 @@ describe("görünüm ve ayarlar", () => {
   });
 
   test("istatistik ve kategori görünümü", async () => {
-    await d.run(() => location.reload());
+    await d.reload();
     await d.waitText("section h1", "Tüm haberler");
     await d.click("nav [aria-label='İstatistikler']");
     await d.waitText("dialog", "Haberlerin geldiği saatler");
@@ -414,7 +415,7 @@ describe("kalıcılık", () => {
   });
 
   test("dar okuma görünümünde geri dönünce liste yerini korur", async () => {
-    await d.run(() => location.reload());
+    await d.reload();
     await d.waitText("nav", "Büyük Kaynak");
     await nav("Büyük Kaynak");
     await d.waitText("section", "Kayıt 0");
@@ -430,7 +431,7 @@ describe("kalıcılık", () => {
   });
 
   test("kaynak silme onay ister", async () => {
-    await d.run(() => location.reload());
+    await d.reload();
     await d.waitText("nav", "Büyük Kaynak");
     await d.run(() => document.querySelector("[aria-label='Diğer işlemler: Büyük Kaynak']").click());
     await d.clickText("[role=menuitem]", "Kaynağı sil");

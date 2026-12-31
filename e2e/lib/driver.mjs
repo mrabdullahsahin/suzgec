@@ -64,6 +64,11 @@ export async function launch({ dataDir } = {}) {
       const text = await d.text("body").catch(() => "");
       throw new Error(`zaman aşımı: ${what}; son değer: ${last}\n--- ekran ---\n${text.slice(0, 1500)}`);
     },
+    /** Sayfayı yeniler ve yenisini bekler; işaret olmasa beklemeler henüz kapanmamış eski sayfayı görüp geçerdi. */
+    async reload() {
+      await d.run(() => ((window.__old = true), location.reload()));
+      await d.until("sayfa yenilenmesi", () => d.run(() => !window.__old && !!document.querySelector("nav, .fatal")), 20000);
+    },
     text: (css) => d.run((c) => document.querySelector(c)?.innerText ?? "", css),
     exists: (css) => d.run((c) => !!document.querySelector(c), css),
     count: (css) => d.run((c) => document.querySelectorAll(c).length, css),

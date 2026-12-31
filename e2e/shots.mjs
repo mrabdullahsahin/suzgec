@@ -20,7 +20,7 @@ try {
   const all = (await i("entries", { filter: {} })).entries;
   for (const [t, l] of lang === "tr" ? [["Rust'ta", "sonra oku"], ["Kestane", "denenecek"]] : [["Keeping", "read later"], ["Three notes", "to try"]]) await i("label_toggle", { entryId: all.find((e) => e.title.startsWith(t)).id, name: l, on: true });
   await i("entries_star", { ids: [all[1].id, all[3].id], starred: true });
-  await d.run(() => location.reload());
+  await d.reload();
   await d.until("liste", () => d.count("[role=option]").then((n) => n > 5));
   await d.sleep(1200); // pencere ilk kez boyansın
   await d.key("j");
