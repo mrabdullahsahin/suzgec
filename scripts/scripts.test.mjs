@@ -25,12 +25,13 @@ test("paket adları", () => {
   assert.equal(stableName("Suzgec_1.0.0_amd64.AppImage.sig"), "Suzgec-linux.AppImage.sig");
   assert.equal(stableName("Suzgec.app.tar.gz"), "Suzgec-mac.app.tar.gz");
   assert.equal(stableName("icon.icns"), null);
+  assert.equal(stableName("linuxdeploy-07333c6-x86_64.AppImage"), null);
 });
 
 test("toplama ve yayın hazırlığı", () => {
   const d = mkdtempSync(join(tmpdir(), "szg-"));
   try {
-    for (const [p, f] of [["dmg", "Suzgec_1.0.0_universal.dmg"], ["macos/Suzgec.app/Contents", "x.deb"], ["macos", "Suzgec.app.tar.gz"], ["macos", "Suzgec.app.tar.gz.sig"], ["nsis", "Suzgec_1.0.0_x64-setup.exe"], ["msi", "Suzgec_1.0.0_x64_en-US.msi"], ["deb", "Suzgec_1.0.0_amd64.deb"], ["appimage", "Suzgec_1.0.0_amd64.AppImage"]]) {
+    for (const [p, f] of [["dmg", "Suzgec_1.0.0_universal.dmg"], ["macos/Suzgec.app/Contents", "x.deb"], ["macos", "Suzgec.app.tar.gz"], ["macos", "Suzgec.app.tar.gz.sig"], ["nsis", "Suzgec_1.0.0_x64-setup.exe"], ["msi", "Suzgec_1.0.0_x64_en-US.msi"], ["deb", "Suzgec_1.0.0_amd64.deb"], ["appimage", "Suzgec_1.0.0_amd64.AppImage"], ["appimage", "linuxdeploy-07333c6-x86_64.AppImage"]]) {
       mkdirSync(join(d, "b", p), { recursive: true });
       writeFileSync(join(d, "b", p, f), f);
     }
@@ -38,6 +39,7 @@ test("toplama ve yayın hazırlığı", () => {
     const c = node(script("collect.mjs"), join(d, "b"), out);
     assert.equal(c.status, 0, c.stderr);
     for (const n of Object.values(ASSETS)) assert.ok(readdirSync(out).includes(n), n);
+    assert.equal(readFileSync(join(out, "Suzgec-linux.AppImage"), "utf8"), "Suzgec_1.0.0_amd64.AppImage");
     assert.equal(node(script("finish.mjs"), out, "1.0.0", "a/b").status, 0);
     const latest = JSON.parse(readFileSync(join(out, "latest.json"), "utf8"));
     assert.deepEqual(Object.keys(latest.platforms), ["darwin-aarch64", "darwin-x86_64"]);
