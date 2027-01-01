@@ -4,7 +4,7 @@ Süzgeç is a free, source-available desktop RSS reader for Mac, Windows and Lin
 
 The name is Turkish for *strainer*, and is pronounced /syzˈɟetʃ/.
 
-**[Download](https://mrabdullahsahin.github.io/suzgec/en/#indir)** · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Türkçe](README.tr.md)
+**[Download](https://abdullahsahin.org/suzgec/en/#indir)** · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Türkçe](README.tr.md)
 
 ![Süzgeç showing a list of articles and an open article](site/assets/shots/okuyucu-en.webp)
 

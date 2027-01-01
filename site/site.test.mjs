@@ -43,11 +43,10 @@ test("her hazır örnek bazı haberleri geçirir, bazılarını tutar", () => {
   }
 });
 
-test("sürüm yokken indirme bağlantısı kırık değildir", () => {
+test("sürüm yokken boş sürümler sayfasına bağlantı vermez", () => {
   build();
-  const h = page("index.html");
-  assert.ok(!h.includes("releases/latest/download"));
-  assert.match(h, /İlk sürüm hazırlanıyor/);
+  for (const p of ["index.html", "en/index.html"]) assert.ok(!page(p).includes("/releases"), p);
+  assert.match(page("index.html"), /İlk sürüm hazırlanıyor/);
 });
 
 test("sürüm varken bütün paketlere doğrudan bağlantı verir", () => {
