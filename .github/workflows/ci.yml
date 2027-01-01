@@ -1,9 +1,13 @@
 name: CI
 
+# dev -> main PR'ı ayrıca koşmaz: dev'e itmede aynı commit zaten denetlenir, yayından önce bir daha denetlenir.
 on:
   push:
     branches: [dev]
+    paths-ignore: ["**.md", "docs/**"]
   pull_request:
+    branches: [dev]
+    paths-ignore: ["**.md", "docs/**"]
   workflow_call:
 
 concurrency:
@@ -18,6 +22,7 @@ env:
   # Tam hata ayıklama bilgisi derlemeyi ve önbelleği büyütür; hata izindeki satır numaraları kalır.
   CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
+# Önbelleği yalnızca dallar yazar: PR'ınkini başka kimse okuyamaz, 10 GB'lık sınırı doldurup dev'inkini sildirir.
 jobs:
   frontend:
     runs-on: ubuntu-24.04
@@ -37,13 +42,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, windows-2025]
+        os: [ubuntu-24.04, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
-        with: { shared-key: core, cache-on-failure: true }
+        with: { shared-key: core, cache-on-failure: true, save-if: "${{ github.event_name != 'pull_request' }}" }
       - run: cargo test -p suzgec-core
 
   # Ayrı iş: clippy'nin çıktısı derlemede kullanılamaz, aynı işte arka arkaya çalışınca süreler toplanıyor.
@@ -52,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, windows-2025]
+        os: [ubuntu-24.04, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -60,7 +65,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: scripts/linux-deps.sh build
       - uses: Swatinem/rust-cache@v2
-        with: { shared-key: lint, cache-on-failure: true }
+        with: { shared-key: lint, cache-on-failure: true, save-if: "${{ github.event_name != 'pull_request' }}" }
       # Tauri derlenirken arayüz klasörünü arar; denetim için boş sayfa yeter.
       - shell: bash
         run: mkdir -p dist && touch dist/index.html
@@ -71,7 +76,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, windows-2025]
+        os: [ubuntu-24.04, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -81,7 +86,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: scripts/linux-deps.sh
       - uses: Swatinem/rust-cache@v2
-        with: { shared-key: app, cache-on-failure: true }
+        with: { shared-key: app, cache-on-failure: true, save-if: "${{ github.event_name != 'pull_request' }}" }
       - run: npm ci
       - run: npm run build:ui
       # Testlerden önce: iş sonra başarısız olsa da önbelleğe girer, kuruluysa atlanır.
@@ -93,7 +98,7 @@ jobs:
 
       # Uygulama gerçekten açılıyor mu: pencere, arayüz, veritabanı ve komutlar.
       - name: Açılış denetimi
-        if: runner.os != 'Linux'
+        if: runner.os == 'Windows'
         run: node scripts/smoke.mjs target/debug/suzgec
       - name: Uçtan uca testler
         if: runner.os == 'Linux'
@@ -101,3 +106,25 @@ jobs:
       - if: failure() && runner.os == 'Linux'
         uses: actions/upload-artifact@v7
         with: { name: e2e-output, path: e2e/output, if-no-files-found: ignore }
+
+  # Tek iş: GitHub'ın macOS makineleri az, her iş ayrı ayrı dakikalarca kuyrukta bekleyebiliyor.
+  # Dependabot PR'larında çalışmaz; birleşince dev'de denetlenir.
+  macos:
+    name: macos
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: macos, cache-on-failure: true, save-if: "${{ github.event_name != 'pull_request' }}" }
+      - run: npm ci
+      - run: npm run build:ui
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      # Aynı özellikler verilir ki ikinci derleme Tauri'yi yenilemesin; yalnızca birkaç küçük paket yenilenir.
+      - run: cargo test --workspace --features tauri/custom-protocol
+      - run: cargo build -p suzgec --features tauri/custom-protocol
+      - name: Açılış denetimi
+        run: node scripts/smoke.mjs target/debug/suzgec

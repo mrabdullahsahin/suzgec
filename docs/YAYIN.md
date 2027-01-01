@@ -1,8 +1,11 @@
 # Sürüm yayınlama
 
 `main` dalına itilen her commit `release.yml`i çalıştırır. `Cargo.toml`daki sürüm GitHub'da yayınlanmamışsa testler
-koşar, üç sistem için paketler derlenir, açılış denetiminden geçer ve sürüm yayınlanır. Yayınlanmışsa hiçbir şey olmaz.
-Etiketi elle atmak gerekmez.
+koşarken üç sistem için paketler derlenir ve açılış denetiminden geçer; hepsi geçerse sürüm yayınlanır. Yayınlanmışsa
+hiçbir şey olmaz. Etiketi elle atmak gerekmez.
+
+Bir iş macOS kuyruğuna takılır ya da geçici bir nedenle düşerse Actions sayfasında "Re-run failed jobs" yeter, biten
+paketler yeniden derlenmez. Hata koddaysa düzeltmeyi `main`e it; sürüm numarasını değiştirmek gerekmez.
 
 ## İlk kurulum (bir kez)
 

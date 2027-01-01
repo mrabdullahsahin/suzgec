@@ -42,8 +42,10 @@ jobs:
     if: needs.plan.outputs.release == 'true'
     uses: ./.github/workflows/ci.yml
 
+  # Testleri beklemez, yan yana koşar: macOS kuyruğu iki kez beklenmesin. Yayın ikisinin de geçmesini bekler.
   build:
-    needs: [plan, test]
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -62,7 +64,7 @@ jobs:
       - if: runner.os == 'macOS'
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
-        with: { shared-key: "release-${{ matrix.target }}" }
+        with: { shared-key: "release-${{ matrix.target }}", cache-on-failure: true }
       - run: npm ci
 
       # İmza sırları isteğe bağlıdır. Boş değişken "sertifika var" sanıldığı için yalnızca dolu olanlar aktarılır.
@@ -95,7 +97,7 @@ jobs:
         with: { name: "paket-${{ matrix.os }}", path: out, if-no-files-found: error }
 
   publish:
-    needs: [plan, build]
+    needs: [plan, test, build]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
