@@ -160,6 +160,7 @@ h2 { font-size: clamp(2.1rem, 4.8vw, 3.6rem); line-height: 1.02; letter-spacing:
 .get [data-yours] h3::after { content: ""; display: inline-block; width: 14px; height: 14px; margin-left: 12px; border-radius: 50%; background: var(--drop); vertical-align: 0.12em; }
 .get .need { margin-top: 12px; min-height: 3.2em; }
 .get .btn { margin-top: 18px; padding-inline: 14px; }
+.get .wait { display: flex; align-items: center; justify-content: center; min-height: 54px; margin-top: 18px; border: 2px dashed var(--rule); border-radius: 12px; color: var(--ink-2); }
 .get .alt { margin-top: 10px; min-height: 44px; display: flex; align-items: center; justify-content: center; }
 .get .first { margin-top: auto; padding-top: 22px; font-size: 1rem; line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; }
 .get .foot { display: flex; flex-wrap: wrap; gap: 4px 32px; margin-top: 24px; }

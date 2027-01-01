@@ -3,7 +3,7 @@
 Süzgeç (/syzˈɟetʃ/), hesap istemeyen bir masaüstü RSS okuyucudur. Siteleri, podcast'leri ve YouTube
 kanallarını tek listede toplar, yazdığın kurala göre süzer. Haberlerin yalnızca bilgisayarında durur.
 
-**[İndir](https://mrabdullahsahin.github.io/suzgec/#indir)** · [Sorgu dili](docs/SORGU-DILI.md) · [Eklenti yazma](docs/EKLENTI.md) · [Yol haritası](ROADMAP.md) · [English](README.md)
+**[İndir](https://abdullahsahin.org/suzgec/#indir)** · [Sorgu dili](docs/SORGU-DILI.md) · [Eklenti yazma](docs/EKLENTI.md) · [Yol haritası](ROADMAP.md) · [English](README.md)
 
 ## Neler yapar
 

@@ -7,7 +7,7 @@ import en from "./content/en.mjs";
 import tr from "./content/tr.mjs";
 
 const REPO = "https://github.com/mrabdullahsahin/suzgec";
-const SITE = "https://mrabdullahsahin.github.io/suzgec/";
+const SITE = "https://abdullahsahin.org/suzgec/";
 const here = new URL("./", import.meta.url);
 const file = (p) => fileURLToPath(new URL(p, here));
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -19,7 +19,7 @@ export function render(c, { release, mac }) {
   const a = `${up}assets/`;
   const names = new Set((release?.assets ?? []).map((x) => x.name));
   const ready = !!release?.tag_name && Object.values(ASSETS).every((n) => names.has(n));
-  const dl = (n) => (ready ? `${REPO}/releases/latest/download/${n}` : `${REPO}/releases`);
+  const dl = (n) => `${REPO}/releases/latest/download/${n}`;
   const size = (n) => {
     const b = release?.assets?.find((x) => x.name === n)?.size;
     return b ? ` (${(b / 1048576).toLocaleString(c.lang, { maximumFractionDigits: 0 })} MB)` : "";
@@ -27,7 +27,7 @@ export function render(c, { release, mac }) {
   const date = ready ? new Date(release.published_at).toLocaleDateString(c.lang, { day: "numeric", month: "long", year: "numeric" }) : "";
   const meta = ready ? c.meta(release.tag_name.replace(/^v/, ""), date) : c.soon;
   const main = { mac: ASSETS.dmg, windows: ASSETS.exe, linux: ASSETS.deb };
-  const button = `<a class="btn" data-download ${Object.entries(main).map(([k, n]) => `data-${k}="${esc(JSON.stringify({ label: c.download[k], href: dl(n) }))}"`).join(" ")} href="#indir"><span>${c.download.any}</span></a>`;
+  const button = `<a class="btn" data-download ${!ready ? "" : Object.entries(main).map(([k, n]) => `data-${k}="${esc(JSON.stringify({ label: c.download[k], href: dl(n) }))}"`).join(" ")} href="#indir"><span>${c.download.any}</span></a>`;
   const shot = (n, alt, w = 1280, h = 820, lazy = true) =>
     `<img src="${a}shots/${n}-${c.lang}.webp" srcset="${a}shots/${n}-${c.lang}.webp ${w}w, ${a}shots/${n}-${c.lang}@2x.webp ${w * 2}w" sizes="(max-width: 620px) 200vw, min(1200px, 92vw)" width="${w}" height="${h}" alt="${esc(alt)}"${lazy ? ' loading="lazy"' : ' fetchpriority="high"'}>`;
   const s = c.sieve;
@@ -153,11 +153,11 @@ export function render(c, { release, mac }) {
     <div class="grid">${c.get.systems
       .map(
         (x) => `<div data-os="${x.os}"><h3>${x.name}</h3><p class="need">${x.need.replace("{mac}", mac)}</p>
-        <a class="btn" href="${dl(x.files[0][0])}">${x.files[0][1]}${size(x.files[0][0])}</a>${x.files[1] ? `<a class="alt" href="${dl(x.files[1][0])}">${x.files[1][1]}${size(x.files[1][0])}</a>` : ""}
+        ${!ready ? `<p class="wait">${c.soon}</p>` : `<a class="btn" href="${dl(x.files[0][0])}">${x.files[0][1]}${size(x.files[0][0])}</a>`}${ready && x.files[1] ? `<a class="alt" href="${dl(x.files[1][0])}">${x.files[1][1]}${size(x.files[1][0])}</a>` : ""}
         <p class="first">${x.first}</p></div>`,
       )
       .join("")}</div>
-    <div class="foot">${ready ? `<a href="${REPO}/releases/latest/download/SHA256SUMS">${c.get.sums}</a>` : `<span>${c.soon}.</span>`}<a href="${REPO}/releases">${c.get.old}</a></div>
+    ${ready ? `<div class="foot"><a href="${REPO}/releases/latest/download/SHA256SUMS">${c.get.sums}</a><a href="${REPO}/releases">${c.get.old}</a></div>` : ""}
   </div>
 </section>
 
