@@ -22,7 +22,7 @@ html5ever = "0.40"
 jiff = "1"
 log = "0.4"
 quick-xml = "0.43"
-rand = "0.9"
+rand = "0.10"
 regex = "1"
 reqwest = { version = "0.13", features = ["gzip", "brotli", "deflate", "stream"] }
 rusqlite = { version = "0.44", features = ["bundled", "functions", "backup"] }
