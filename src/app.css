@@ -1,0 +1,300 @@
+/* Özgüllük :where ile sıfırdır; kullanıcının kendi CSS'i yalnızca `:root { --accent: … }` yazarak her temayı ezebilir.
+   Emaye: beyaz emaye zemin, kobalt kenar, okunmamış haber için kırmızı damla. */
+:where(:root) {
+  --bg: #fbfcfe;
+  --side: #eef2f9;
+  --raise: #ffffff;
+  --ink: #16203a;
+  --ink-2: #4c5876;
+  --line: #d5dcea;
+  --hover: #e4eaf5;
+  --select: #dbe4f7;
+  --accent: #1d3fa8;
+  --on-accent: #ffffff;
+  --drop: #d93a20;
+  --bad: #b3261e;
+  --mark: #fff0a8;
+  --shadow: 0 1px 2px rgb(22 32 58 / 0.08), 0 12px 32px rgb(22 32 58 / 0.16);
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  color-scheme: light;
+}
+:where(:root[data-theme="gece"]) {
+  --bg: #10162a;
+  --side: #0b1020;
+  --raise: #182038;
+  --ink: #e6ebf8;
+  --ink-2: #a3aeca;
+  --line: #28324f;
+  --hover: #1a2340;
+  --select: #22305c;
+  --accent: #93aeff;
+  --on-accent: #0b1020;
+  --drop: #ff7a5f;
+  --bad: #ff9a90;
+  --mark: #4a3f0c;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px rgb(0 0 0 / 0.5);
+  color-scheme: dark;
+}
+:where(:root[data-theme="kagit"]) {
+  --bg: #f3efe6;
+  --side: #e8e2d5;
+  --raise: #faf7f0;
+  --ink: #2c2a26;
+  --ink-2: #5f5a4f;
+  --line: #d3cbb9;
+  --hover: #ded7c7;
+  --select: #d3dbe6;
+  --accent: #274690;
+  --drop: #b5371f;
+}
+:where(:root[data-theme="kontrast"]) {
+  --bg: #000;
+  --side: #000;
+  --raise: #000;
+  --ink: #fff;
+  --ink-2: #e2e2e2;
+  --line: #8c8c8c;
+  --hover: #262626;
+  --select: #003a8c;
+  --accent: #ffd60a;
+  --on-accent: #000;
+  --drop: #ff8f7a;
+  --bad: #ff9a90;
+  --mark: #5c4f12;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+body {
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", Ubuntu, Cantarell, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  cursor: default;
+}
+body,
+button {
+  -webkit-user-select: none;
+  user-select: none;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+::selection {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: default;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--raise);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 120ms ease, transform 120ms var(--ease);
+}
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.btn.danger {
+  color: var(--bad);
+}
+.icon {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 7px;
+  color: var(--ink-2);
+  transition: background-color 120ms ease, transform 120ms var(--ease);
+}
+.icon[aria-pressed="true"] {
+  color: var(--accent);
+}
+@media (hover: hover) {
+  .btn:hover:not(:disabled, .primary),
+  .icon:hover:not(:disabled) {
+    background: var(--hover);
+  }
+  .btn.primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--accent) 88%, var(--ink));
+  }
+}
+.btn:active:not(:disabled),
+.icon:active:not(:disabled) {
+  transform: scale(0.97);
+}
+button:disabled {
+  opacity: 0.5;
+}
+
+input:not([type="checkbox"], [type="range"]),
+select,
+textarea {
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 1px solid color-mix(in srgb, var(--ink-2) 68%, var(--line));
+  border-radius: 7px;
+  background-color: var(--raise);
+  color: var(--ink);
+  font: inherit;
+  user-select: text;
+  -webkit-user-select: text;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
+/* Platformların kendi seçim kutusu temaya uymuyor (WebKitGTK'da gri). */
+select {
+  appearance: none;
+  padding-right: 28px;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(-45deg, transparent 50%, currentColor 50%);
+  background-position: right 14px center, right 10px center;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
+}
+option {
+  background: var(--raise);
+  color: var(--ink);
+}
+textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+.code {
+  font-family: "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace !important;
+  font-size: 12px !important;
+}
+input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  accent-color: var(--accent);
+  flex: none;
+}
+input[type="range"] {
+  accent-color: var(--accent);
+}
+[aria-invalid="true"] {
+  border-color: var(--bad) !important;
+}
+
+.field {
+  display: grid;
+  gap: 5px;
+}
+.field > span,
+.legend {
+  font-weight: 550;
+}
+.hint {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.error {
+  color: var(--bad);
+}
+.check {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+}
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.row > .grow,
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.stack {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+.clip {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--raise);
+  font: 500 11px/1 system-ui, sans-serif;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* WebKitGTK arkadaki kaydırma çubuğunu açık pencerenin üstüne çiziyor. */
+:has(> dialog[open]) .shell * {
+  scrollbar-width: none;
+}
+.drop {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--drop);
+  flex: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

@@ -1,0 +1,72 @@
+// Tanıtım sayfası ve belgeler için ekran görüntüleri: node e2e/shots.mjs <tr|en> [tema]
+import { launch } from "./lib/driver.mjs";
+import { serve } from "./lib/feeds.mjs";
+const [lang = "tr", theme = "emaye"] = process.argv.slice(2);
+const f = await serve(lang);
+const d = await launch();
+const C = { tr: ["Haber", "Bilim", "Yazılım", "Mutfak", "Dinle ve izle"], en: ["News", "Science", "Software", "Kitchen", "Watch and listen"] }[lang];
+const i = (c, a) => d.invoke(c, a);
+const only = process.env.ONLY?.split(",");
+const shot = (n) => only && !only.includes(n) ? null : d.sleep(450).then(() => d.shot(`${n}-${lang}-${theme}`));
+try {
+  const b = await i("boot");
+  await i("settings_save", { settings: { ...b.settings, lang, theme, closeToTray: false, checkUpdates: false } });
+  await d.run(() => localStorage.clear());
+  for (const [k, c] of [["kiyi", 0], ["uzay", 1], ["satir", 2], ["mutfak", 3], ["vapur", 4], ["atolye", 4]]) await i("feed_add", { feed: { url: `${f.base}/${k}/feed.xml`, title: "", siteUrl: "", categoryId: null, newCategory: C[c] } });
+  await i("search_save", { id: 0, name: lang === "tr" ? "Yazılım okumaları" : "Software reads", query: lang === "tr" ? "#yazılım -intitle:araçlar" : "#software" });
+  await i("search_save", { id: 0, name: lang === "tr" ? "Reklamsız kıyı" : "Coast, no ads", query: lang === "tr" ? "f:1 -sponsorlu" : "f:1 -sponsored" });
+  await i("rule_save", { rule: { id: 0, name: lang === "tr" ? "Reklamları geç" : "Skip ads", query: lang === "tr" ? "intitle:sponsorlu" : "intitle:sponsored", enabled: true, actions: { markRead: true, star: false, notify: false, labels: [] } } });
+  await i("rule_run", { id: 1 });
+  const all = (await i("entries", { filter: {} })).entries;
+  for (const [t, l] of lang === "tr" ? [["Rust'ta", "sonra oku"], ["Kestane", "denenecek"]] : [["Keeping", "read later"], ["Three notes", "to try"]]) await i("label_toggle", { entryId: all.find((e) => e.title.startsWith(t)).id, name: l, on: true });
+  await i("entries_star", { ids: [all[1].id, all[3].id], starred: true });
+  await d.reload();
+  await d.until("liste", () => d.count("[role=option]").then((n) => n > 5));
+  await d.sleep(1200); // pencere ilk kez boyansın
+  await d.key("j");
+  await d.key("j");
+  await d.key("j");
+  await d.until("makale", () => d.exists("article pre"));
+  // WebKitGTK ilk görüntüyü siyah verebiliyor; bir tane boşa çek.
+  await d.shot("ilk");
+  await d.sleep(800);
+  await shot("okuyucu");
+  await d.run(() => document.querySelector("section header [aria-pressed]").click());
+  await d.sleep(200);
+  await d.key("/");
+  await d.type("[role=searchbox]", lang === "tr" ? "(#yazılım OR #tarif) -intitle:/^küçük/i" : "(#software OR #recipe) -intitle:/^why/i");
+  await d.until("arama", () => d.count("[role=option]").then((n) => n === 4));
+  await shot("arama");
+  await d.key("\uE00C");
+  await d.sleep(300);
+  await d.key("\uE00C");
+  await d.key("2");
+  await shot("kategoriler");
+  await d.key("1");
+  await d.click("nav [aria-label='" + (lang === "tr" ? "İstatistikler" : "Statistics") + "']");
+  await shot("istatistik");
+  await d.key("\uE00C");
+  await d.sleep(200);
+  await d.key(",");
+  await shot("ayarlar");
+  await d.run(() => document.querySelector("#tab-rules").click());
+  await shot("kurallar");
+  await d.key("\uE00C");
+  await d.sleep(200);
+  await d.key("a");
+  await d.type("dialog input", `${f.base}/duyurular`);
+  await d.key("\uE007");
+  await d.until("yok", () => d.exists(".nothing button"));
+  await shot("ekle");
+  await d.click(".nothing button");
+  await d.until("çerçeve", () => d.exists("dialog iframe"));
+  await d.sleep(700);
+  await d.frame("dialog iframe");
+  await d.click(".duyuru h2 a");
+  await d.frame(null);
+  await d.until("önizleme", () => d.exists("dialog li"));
+  await shot("secici");
+} finally {
+  await d.quit();
+  f.close();
+}
